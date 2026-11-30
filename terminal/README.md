@@ -27,6 +27,7 @@ A copier, who sees the buy a few minutes later, buys the top. The grader puts th
 | `extract/fixtures.py` | A deterministic synthetic world: 8 fictional tokens, 22 fictional wallets, a generated price path and wallet tape. |
 | `extract/grade_fixture.py` | Runs the real grader over the fixture tape when the server starts. |
 | `server.py` | A standard-library HTTP server that serves the UI and the JSON API the UI reads. |
+| `onchain/` | The devnet attestation program (Rust), the byte layout, the attest and deploy scripts, and the cached devnet signatures. |
 | `tests/` | The grader's test suite (one class per audit defect) and server smoke tests, including "no trading surface" checks. |
 | `run_preview.sh` | Starts the server on a preview port. |
 
@@ -51,7 +52,7 @@ Then open:
 
 | Mode | Start with | Token list, prices, candles | Wallet grades | Network |
 | --- | --- | --- | --- | --- |
-| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start | Real grader over the synthetic tape | None |
+| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start | Real grader over the synthetic tape | None (optional read-only devnet check, see below) |
 | `free` | `DEGENOS_MODE=free ./terminal/run_preview.sh` | GeckoTerminal public API (trending Solana pools, OHLCV); mint/freeze authority from a public Solana RPC; buy-side quote previews from a keyless public quote API | Fixture tape only (the live tape is private) | Free, keyless public endpoints |
 
 Every page says which mode it is in. In fixture mode the banner reads "DEMO · FIXTURE DATA", the ticker says
@@ -67,6 +68,45 @@ The free-mode endpoints can be pointed at mirrors with `DEGENOS_GT_BASE`, `DEGEN
 python3 -m unittest discover -s terminal/tests -t terminal
 ```
 
+## On-chain: grade attestations on Solana devnet
+
+Every fixture wallet's grade is attested on **Solana devnet** by a small native program in
+[`onchain/program`](onchain/program/src/lib.rs). One account per graded wallet stores:
+
+| Field | Meaning |
+| --- | --- |
+| `wallet_hash` | SHA-256 of `degenos-fixture-wallet:` + the fixture wallet id. The id itself never goes on chain. |
+| `status` | probation, graded, copyable or demoted (same rule as the grades page) |
+| `own_bps`, `copier_bps`, `copier_5m_bps` | the wallet's own median P&L and the copier's net expectancy (at the realistic delay and at the conservative delay floor), in basis points |
+| `n`, `unique_tokens`, `grader_version`, `as_of` | sample size, token count, grader version and the tape's end time |
+
+The account is a PDA with seeds `["grade", authority, wallet_hash]`: each attester has its own namespace and only
+the authority that wrote an attestation can update it. The layout is documented in
+[`onchain/layout.py`](onchain/layout.py), which the server and the tests share.
+
+- **Program:** `FpDgmCTTCpdf7rXpnd1GKKq4esqiebC4ax5wJzZviVHA` on devnet,
+  [explorer](https://explorer.solana.com/address/FpDgmCTTCpdf7rXpnd1GKKq4esqiebC4ax5wJzZviVHA?cluster=devnet)
+- **Signatures:** cached in [`onchain/attestations.json`](onchain/), one per wallet. `/grades` links each grade to
+  its devnet transaction and shows the program id and a Devnet badge.
+- **Offline first:** the page always works from the cached signatures. Start the server with
+  `DEGENOS_DEVNET_VERIFY=1` and it also reads the 22 accounts back from the public devnet RPC (`getMultipleAccounts`,
+  read-only, cached 2 minutes) and marks each row ✓ when the on-chain bytes match the grade it computed itself.
+- **Devnet only.** No mainnet RPC is accepted anywhere in this folder, no real funds are involved, and the browser
+  never signs anything. The attestations are written from the command line by a throwaway devnet key.
+
+Re-run the attestations (needs the Solana CLI, `pip install -r terminal/onchain/requirements-devnet.txt`, and a devnet
+key funded from a devnet faucet; keep both key files outside the repo):
+
+```bash
+DEGENOS_DEVNET_KEYPAIR=~/.secrets/devnet-payer.json \
+DEGENOS_PROGRAM_KEYPAIR=~/.secrets/devnet-program.json \
+  ./terminal/onchain/deploy_devnet.sh          # build, deploy, then write all 22 attestations
+cd terminal && python3 -m onchain.attest        # only re-write attestations whose on-chain data changed
+```
+
+Unchanged attestations are skipped, so re-running is cheap. Deploying the program costs about 0.8 devnet SOL
+(mostly refundable rent); each attestation account holds 0.00175 devnet SOL of rent.
+
 ## Architecture
 
 ```
@@ -77,7 +117,8 @@ python3 -m unittest discover -s terminal/tests -t terminal
     ├── /cockpit/api/genesis, /terminal/ticker, /terminal/token/<mint>   token list + token detail
     ├── /cockpit/api/chart/<mint>[?tf&agg&limit], /chart/<mint>/markers   candles + tracked-wallet fills
     ├── /cockpit/api/trade/quote                                          quote preview (never a transaction)
-    ├── /cockpit/api/grades, /cockpit/api/wallet/<addr>                   copier grades
+    ├── /cockpit/api/grades, /cockpit/api/wallet/<addr>                   copier grades + devnet tx per grade
+    ├── /cockpit/api/onchain                                              devnet program, cached signatures, read-back
     └── /cockpit/api/status                                               mode, feed state, model
           │
           ├── fixture mode: extract/fixtures.py ──► grader/copier_expectancy.py (run once at start)
@@ -102,7 +143,7 @@ The API paths match the live product, so the front end is the same code in both 
 ## What already existed vs. what was written for this extract
 
 Already in the private product before this extract: the terminal front end (`web/terminal.html`, `web/static/*`),
-the copier-expectancy grader v2 and its tests. Written for the extract: `server.py`, `extract/*`, `web/grades.html`,
+the copier-expectancy grader v2 and its tests. Written for the extract: `server.py`, `extract/*`, `onchain/*`, `web/grades.html`,
 the data-mode banner and fixture labels, the server tests, and this README.
 
 ## Third-party code and data

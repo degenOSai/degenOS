@@ -4,7 +4,8 @@
 Serves the read-only terminal UI and the small JSON API it reads, in one of two modes:
 
   DEGENOS_MODE=fixture (default)  Offline. Synthetic tokens, a synthetic wallet tape, and the real
-                                  copier grader run over that tape. No network calls at all.
+                                  copier grader run over that tape. No network calls at all, unless
+                                  DEGENOS_DEVNET_VERIFY=1 (read-only devnet check of the grade attestations).
   DEGENOS_MODE=free               Token list, pool stats and candles from GeckoTerminal's free public
                                   API, mint/freeze authority from a public Solana RPC, and quote previews
                                   from a keyless public quote endpoint. No API keys. Wallet grades stay
@@ -12,6 +13,10 @@ Serves the read-only terminal UI and the small JSON API it reads, in one of two 
 
 There is no trading in this build: the quote endpoint only previews a route, nothing is signed or
 sent, there is no wallet connection, and the browser-side execution adapter is hard-wired off.
+
+Each fixture wallet's grade is also attested on Solana DEVNET by a small program (terminal/onchain). The
+server only serves the cached signatures and, when DEGENOS_DEVNET_VERIFY=1, reads the accounts back from the
+public devnet RPC. It never signs or sends a transaction.
 
   python3 terminal/server.py --port 8794            # http://127.0.0.1:8794/terminal
 """
@@ -36,6 +41,7 @@ sys.path.insert(0, os.path.join(HERE, "grader"))
 
 import fixtures as FX          # noqa: E402
 import grade_fixture           # noqa: E402
+from onchain import devnet as DEVNET, layout as ONCHAIN  # noqa: E402
 
 WEB = os.path.join(HERE, "web")
 MODEL = "extract-2026.12"
@@ -90,6 +96,10 @@ class FixtureData:
         self.served_at = int(time.time())
         self.offset = (self.served_at // 60 * 60) - self.world.end
         self.graded_at = self.served_at
+        self.hash_of = {a: ONCHAIN.wallet_hash(a).hex() for a in self.grades}
+        self.devnet = DEVNET.Devnet({self.hash_of[a]: ONCHAIN.grade_fields(a, r, self.own.get(a), self.CE.GRADER_VERSION,
+                                                                           self.world.end)
+                                     for a, r in self.grades.items()})
         log(f"fixture world ready: {len(self.world.fills)} fills, {len(self.grades)} graded wallets, "
             f"trust={self.trust.get('trusted')} in {time.time() - t0:.1f}s")
 
@@ -264,7 +274,9 @@ class FixtureData:
         row["label"] = self.labels.get(addr)
         row["own_pnl_median"] = self.own.get(addr)
         row["ts"] = self.ts(row["ts"])
-        return {"ok": True, "wallet": row, "trust": self.public_trust()}
+        row["wallet_hash"] = self.hash_of.get(addr)
+        row["devnet"] = self.devnet.row(self.hash_of.get(addr))
+        return {"ok": True, "wallet": row, "trust": self.public_trust(), "onchain": self.devnet.summary(check=False)}
 
     def public_trust(self):
         keep = ("trusted", "cleared", "reason", "gate", "grader_version", "top_decile_k", "empirical_p",
@@ -281,9 +293,11 @@ class FixtureData:
                          "unique_tokens": r.get("unique_tokens"), "probation_passed": r.get("probation_passed"),
                          "eligible": r.get("eligible"), "demote_reason": r.get("demote_reason"),
                          "quality_block": r.get("quality_block"), "cold": r.get("cold"),
-                         "delay_s": r.get("delay_s"), "fee_side_pct": r.get("fee_side_pct")})
+                         "delay_s": r.get("delay_s"), "fee_side_pct": r.get("fee_side_pct"),
+                         "devnet": self.devnet.row(self.hash_of[a])})
         return {"ok": True, "source": "fixture tape", "grader_version": self.CE.GRADER_VERSION,
-                "as_of": self.graded_at, "trust": self.public_trust(), "wallets": rows}
+                "as_of": self.graded_at, "trust": self.public_trust(), "wallets": rows,
+                "onchain": self.devnet.summary(check=False)}
 
 
 # ── free public data (no keys) ───────────────────────────────────────────────────────────────
@@ -480,7 +494,8 @@ class App:
 
     def status(self):
         base = {"model": MODEL, "build": BUILD or None, "server_ts": int(time.time()), "mode": self.mode,
-                "trading": False, "execution_adapter": "disabled"}
+                "trading": False, "execution_adapter": "disabled",
+                "onchain": "devnet" if self.fx.devnet.doc else None}
         if self.mode == "fixture":
             base.update(feed="fixture", age_s=int(time.time() - self.fx.graded_at), last_graded=self.fx.graded_at,
                         mode_note="DEMO · FIXTURE DATA: synthetic tokens and wallets, not market data · "
@@ -592,6 +607,8 @@ def make_handler(app):
                 if app.mode == "fixture":
                     return self._send(200, app.fx.quote(mint, side, q.get("size_usd"), q.get("pct")))
                 return self._send(200, app.free.quote(mint, side, q.get("size_sol"), q.get("pct")))
+            if p == "/cockpit/api/onchain":
+                return self._send(200, app.fx.devnet.summary(check=True))
             if p == "/cockpit/api/grades":
                 return self._send(200, app.fx.grades_list())
             m = re.match(r"^/cockpit/api/wallet/([^/]+)$", p)
