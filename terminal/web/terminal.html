@@ -1,0 +1,929 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0D10">
+<meta name="color-scheme" content="dark">
+<title>degenOS terminal</title>
+<link rel="icon" type="image/png" href="/cockpit/static/icon-192.png">
+<link rel="preload" href="/cockpit/static/vendor/geist-sans-1.9.2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/cockpit/static/vendor/geist-mono-1.9.2.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/cockpit/static/hud-chrome.css">
+<link rel="stylesheet" href="/cockpit/static/terminal-skin.css">
+<script src="/cockpit/static/hud-chrome.js" defer></script>
+<script src="/cockpit/static/terminal-components.js" defer></script>
+</head>
+<body>
+<div class="dos-demo-banner" id="dosDemoBanner" hidden></div>
+<div class="dos-tape" id="dosTape" aria-label="Price ticker tape">
+  <div class="dos-tape-status"><span class="dos-tape-dot"></span><span>No data</span></div>
+</div>
+
+<header class="dos-top">
+  <div class="dos-brand-grp">
+    <a class="brand" href="/terminal" aria-label="degenOS terminal"><span class="mark" aria-hidden="true">C:\&gt;</span><span>degenOS</span></a>
+    <nav class="dos-nav" aria-label="Primary">
+      <a href="/terminal" class="on">Terminal</a>
+      <a href="/grades">Wallet grades</a>
+    </nav>
+  </div>
+  <div class="dos-top-right">
+    <label class="dos-search" aria-label="Search token">
+      <input id="dosTopSearch" type="search" placeholder="Search token, CA, or @wallet...">
+      <span class="dos-kbd mono">/</span>
+    </label>
+    <span class="dos-quotes-badge">Quotes only</span>
+  </div>
+</header>
+
+<main class="dos-shell" id="dosShell">
+  <!-- LEFT RAIL: Token List -->
+  <aside class="panel dos-col-left" id="dosColLeft" aria-label="Token list"></aside>
+
+  <!-- CENTER WORKSPACE -->
+  <section class="dos-col-mid" id="dosColMid">
+    <div class="panel dos-tok-head" id="dosTokHead">
+      <div class="dos-empty">Loading token header…</div>
+    </div>
+
+    <div class="panel dos-chart-wrap" id="dosChartWrap">
+      <div class="dos-chart-bar">
+        <span style="font-size:11px;color:var(--text-3);font-weight:600;text-transform:uppercase;letter-spacing:.06em">Chart layers</span>
+        <div class="dos-layer-filters" id="dosLayerFilters"></div>
+      </div>
+      <div class="dos-chart-stage">
+        <div id="chartHost"></div>
+        <div class="dos-hover-card" id="dosHoverCard" hidden></div>
+      </div>
+      <div class="dos-lp-banner" id="dosLpBanner" hidden></div>
+      <div class="dos-callouts" id="dosCallouts"></div>
+    </div>
+
+    <div class="panel dos-split-bar" id="dosSplitBar"></div>
+
+    <!-- Mobile 390px tab strip -->
+    <div class="dos-mobile-tabs" id="dosMobTabs" role="tablist" aria-label="Mobile sections">
+      <button type="button" class="chip-btn on" data-mtab="tokens">Tokens</button>
+      <button type="button" class="chip-btn" data-mtab="smart">Smart money</button>
+      <button type="button" class="chip-btn" data-mtab="feed">𝕏 Feed</button>
+      <button type="button" class="chip-btn" data-mtab="stats">Stats</button>
+      <button type="button" class="chip-btn" data-mtab="checks">Checks</button>
+    </div>
+
+    <div class="panel" id="dosLowerTabs"></div>
+
+    <div class="dos-bottom-grid" id="dosBottomGrid">
+      <div id="dosStatsCol"></div>
+      <div id="dosFeedCol"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT RAIL: Quote-only Buy/Sell + Safety Grade -->
+  <aside class="dos-col-right" id="dosColRight">
+    <div class="panel dos-trade-box" id="dosTradePanel"></div>
+    <div class="panel dos-grade-panel" id="dosGradePanel"></div>
+  </aside>
+</main>
+
+<div class="sysfoot" data-dos-footer data-status-url="/cockpit/api/status" aria-label="System status">
+  <div class="sf-line" role="status">Status: n/a</div>
+</div>
+
+<!-- Mobile 390px Sticky Buy/Sell Bar + Quote Bottom Sheet -->
+<div class="dos-sticky-buybar" id="dosStickyBar"></div>
+<div class="dos-sheet-backdrop" id="dosSheetBackdrop"></div>
+<div class="dos-sheet" id="dosSheet" role="dialog" aria-modal="true" aria-label="Quote preview"></div>
+
+<!-- ============ CHART BLOCK (shared component — our own chart, so we can draw on it) ============
+     Embed this file's contents inline on any terminal page, then call:
+         mountChart('someDivId', mint, 'SYMBOL')            // optional 4th arg: {tf, agg, height, network}; no network + 0x address -> resolved server-side
+     Why not an embedded third-party chart: an embed is someone else's canvas and cannot take our
+     overlays. The entire point of this widget is marking where TRACKED wallets bought and sold, so
+     the chart has to be ours. Candles: /cockpit/api/chart/<mint>. Markers: .../markers (real tape
+     fills by registry wallets only). Renders with lightweight-charts v4.1.3 — the same library and
+     version the wallet dossier already loads. Nothing here is ever synthesised: no candles means we
+     say "no candles", no fills means we say "no fills". -->
+<style>
+.dosch{background:#121A16;border:1px solid #1E2A24;border-radius:11px;overflow:hidden;
+  font-family:var(--sans,system-ui,-apple-system,sans-serif);color:#E8F0EB}
+.dosch-hd{display:flex;align-items:center;gap:8px;flex-wrap:wrap;background:#0E1512;padding:9px 12px;
+  border-bottom:1px solid #1E2A24}
+.dosch-ttl{font-family:var(--chart-label,var(--mono,ui-monospace,monospace));font-size:10.5px;font-weight:600;
+  text-transform:uppercase;letter-spacing:.09em;color:#7C8B83;display:inline-flex;align-items:center;gap:7px}
+.dosch-ttl .dot{width:6px;height:6px;border-radius:50%;background:#A2A9B4;display:inline-block;flex:none}
+/* green dot = real candles on screen (showMode('candles') adds .real; not .live, which pages use for their own badges). Grey is the default. */
+.dosch-ttl .dot.real{background:#3DF0A0}
+/* amber dot = degraded render (see .dosch-mode) */
+.dosch-ttl .dot.degraded{background:#E5B24A}
+/* grey dot + "No data" = nothing real on screen (loading, no candles, feed error, "Chart unavailable").
+   Green is earned only after real candles render: no green anywhere when there is no data. */
+.dosch-ttl .dot.none{background:#A2A9B4}
+.dosch-nd{color:#A2A9B4;font-weight:600}
+.dosch-nd[hidden]{display:none}
+.dosch-ttl b{color:#E8F0EB;font-weight:600;letter-spacing:.04em}
+/* DEGRADED-RENDER BADGE. When the candle router falls back to a price line (o=h=l=c from
+   DefiLlama), the footer alone was too quiet — an operator reading a flat area chart should not have
+   to hunt the small print to learn there are no real OHLC bars behind it. This sits in the header,
+   next to the title, in amber. */
+.dosch-mode{font-family:var(--chart-label,var(--mono,ui-monospace,monospace));font-size:9px;font-weight:700;
+  letter-spacing:.09em;text-transform:uppercase;color:#E5B24A;border:1px solid rgba(229,178,74,.5);
+  background:rgba(229,178,74,.12);border-radius:5px;padding:2px 6px;cursor:help;white-space:nowrap}
+.dosch-mode[hidden]{display:none}
+.dosch-tfs{display:flex;gap:4px;margin-left:auto}
+.dosch-tf{font-family:var(--mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;font-size:10.5px;color:#7C8B83;background:transparent;
+  border:1px solid #1E2A24;border-radius:6px;padding:4px 8px;cursor:pointer;line-height:1.2;
+  min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+.dosch-tf:hover{color:#E8F0EB;border-color:#2A3A33}
+/* the active timeframe is a selection, not a live signal: amber, never green (no green without data) */
+.dosch-tf.on{color:#FFB000;border-color:rgba(255,176,0,.6);background:rgba(255,176,0,.08)}
+.dosch-toggle{font-family:var(--chart-label,var(--mono,ui-monospace,monospace));font-size:10.5px;font-weight:600;
+  border-radius:6px;padding:5px 10px;cursor:pointer;line-height:1.2;border:1px solid rgba(255,176,0,.6);
+  color:#FFB000;background:rgba(255,176,0,.08);white-space:nowrap;
+  min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+.dosch-toggle.off{color:#7C8B83;border-color:#1E2A24;background:transparent}
+.dosch-toggle:disabled{opacity:1;color:#A2A9B4;border-color:#2A3A33;background:transparent;cursor:default}
+.dosch-plot{position:relative;height:300px;width:100%}
+.dosch-plot.short{height:220px}
+.dosch-state{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;
+  padding:18px;font-family:var(--chart-label,var(--mono,ui-monospace,monospace));font-size:11.5px;color:#7C8B83;line-height:1.6;
+  white-space:pre-line;overflow-wrap:anywhere;word-break:break-word}
+.dosch-state.err{color:#FF4D5E}
+.dosch-ft{display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:8px 12px;border-top:1px solid #1E2A24;
+  font-family:var(--mono,ui-monospace,monospace);font-variant-numeric:tabular-nums;font-size:10.5px;color:#7C8B83}
+.dosch-ft .k{display:inline-flex;align-items:center;gap:5px}
+.dosch-ft .buy{color:#3DF0A0}
+.dosch-ft .sell{color:#FF4D5E}
+.dosch-ft .src{margin-left:auto;color:#7C8B83}
+.dosch-ft .warn{color:#E5B24A}
+.dosch-ft .muted{color:#7C8B83}
+.dosch-tf-note{font-family:var(--chart-label,var(--mono,ui-monospace,monospace));font-size:10px;font-weight:600;
+  color:#7C8B83;letter-spacing:.02em;margin-left:4px;white-space:nowrap}
+.dosch-tf-note[hidden],.dosch-legend[hidden],.dosch-toggle[hidden]{display:none}
+.dosch-empty-panel{display:flex;flex-direction:column;align-items:center;gap:6px;max-width:300px;padding:14px 18px;border-radius:8px;background:rgba(16,19,24,0.9);border:1px dashed #2A3A33;text-align:center;font-family:var(--sans,system-ui,-apple-system,sans-serif)}
+.dosch-empty-ttl{font-size:12.5px;font-weight:700;color:#E8F0EB}
+.dosch-empty-why{font-size:11px;color:#A2A9B4;line-height:1.45}
+.dosch-empty-act{font-size:10.5px;color:#7C8B83;line-height:1.4}
+/* Long marker-count and source strings must wrap inside the footer, never widen it — an
+   overflowing footer is what pushes the whole page into a horizontal scroll. */
+.dosch-ft>*{min-width:0;overflow-wrap:anywhere}
+/* .csv / .png export next to the chart (DESIGN.md proposal 4, DefiLlama-style). Disabled until real
+   candles are on screen: nothing to export means nothing is exported. 44px touch floor. */
+.dosch-xs{display:inline-flex;gap:6px;flex:none}
+.dosch-x{font-family:var(--mono,ui-monospace,monospace);font-size:10.5px;color:#A2A9B4;background:transparent;border:1px solid #646B78;
+  border-radius:4px;min-height:44px;min-width:48px;padding:0 10px;cursor:pointer;line-height:1}
+.dosch-x:hover{color:#FFB000;border-color:#FFB000}
+.dosch-x:disabled{border-style:dashed;cursor:default;color:#7C8B83}
+
+/* ---- narrow viewport (tested at 375px) --------------------------------------------------------
+   Three things break the header/footer on a phone: (1) .dosch-tfs is pushed right by margin-left
+   auto, so the four timeframe chips + the markers toggle wrap into a ragged second line;
+   (2) the toggle's full "Wallet markers: ON" label is nowrap and ~130px wide; (3) the footer's
+   four items do not fit on one line. Fix: give the header two clean full-width rows and let the
+   chips share the row evenly. The bar-count and marker-label reductions are in the JS (NARROW). */
+@media (max-width:480px){
+  .dosch-hd{padding:8px 10px;gap:7px}
+  .dosch-ttl{width:100%;font-size:10px}
+  .dosch-tfs{margin-left:0;width:100%;gap:3px;flex-wrap:wrap}
+  /* 44px touch floor. At 10.5px/1.2 with 5px padding these chips rendered ~25px and the toggle
+     ~24px — under the touch floor, on the controls tapped most on a phone. This grows the touch
+     box only: widths and wrapping are untouched. */
+  .dosch-tf{flex:1 1 0;min-width:44px;padding:5px 0;text-align:center;
+    min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  .dosch-toggle{flex:1 1 100%;padding:5px 8px;font-size:10px;min-width:44px;
+    overflow:hidden;text-overflow:ellipsis;
+    min-height:44px;display:inline-flex;align-items:center;justify-content:center}
+  .dosch-plot{height:240px}
+  .dosch-plot.short{height:190px}
+  .dosch-ft{gap:8px 12px;padding:8px 10px;font-size:10px}
+  .dosch-ft .src{margin-left:0;width:100%}
+  .dosch-mode{font-size:8.5px;padding:2px 5px}
+}
+</style>
+
+<script>
+(function(){
+  if (window.mountChart) return;                 /* embedded twice on a page — first one wins */
+
+  var LWC_URL = '/cockpit/static/vendor/lightweight-charts-4.1.3.standalone.production.js'; /* self-hosted (round1): the chart path must not depend on unpkg over cell data */
+  var MK_KEY  = 'dos_chart_markers';             /* 'on' | 'off' — persisted toggle, default on */
+  var TF_KEY  = 'dos_chart_tf';
+  var TFS = [
+    {id:'1s',  tf:'second', agg:1,  bar:1},
+    {id:'1m',  tf:'minute', agg:1,  bar:60},
+    {id:'5m',  tf:'minute', agg:5,  bar:300},
+    {id:'15m', tf:'minute', agg:15, bar:900},
+    {id:'1H',  tf:'hour',   agg:1,  bar:3600},
+    {id:'4H',  tf:'hour',   agg:4,  bar:14400},
+    {id:'1D',  tf:'day',    agg:1,  bar:86400}
+  ];
+  var lwcPromise = null;
+
+  /* Narrow viewport (phones). Evaluated per load() rather than once at parse time so a rotate or a
+     desktop window drag picks up the right budget on the next refresh. See the @media block for the
+     matching layout changes. */
+  function narrow(){
+    try { return window.matchMedia('(max-width:480px)').matches; }
+    catch(e){ return (window.innerWidth || 999) <= 480; }
+  }
+
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"]/g,function(c){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]; }); }
+
+  function loadLWC(){
+    if (window.LightweightCharts) return Promise.resolve(window.LightweightCharts);
+    if (lwcPromise) return lwcPromise;
+    lwcPromise = new Promise(function(res, rej){
+      var s = document.createElement('script');
+      s.src = LWC_URL;
+      s.onload = function(){ res(window.LightweightCharts); };
+      s.onerror = function(){ rej(new Error('chart library did not load')); };
+      document.head.appendChild(s);
+    });
+    return lwcPromise;
+  }
+
+  function getJSON(url){
+    return fetch(url, { cache: 'no-store' }).then(function(r){ return r.json(); });
+  }
+  var NET_MEMO = {};
+  function resolveNetwork(mint){
+    var k = String(mint).toLowerCase();
+    if (!NET_MEMO[k]){
+      NET_MEMO[k] = getJSON('/cockpit/api/chart/' + encodeURIComponent(mint) + '/network')
+        .then(function(d){ return (d && d.network) ? String(d.network).toLowerCase() : null; })
+        .catch(function(){ delete NET_MEMO[k]; return null; });
+    }
+    return NET_MEMO[k];
+  }
+  function lsGet(k, d){ try { var v = localStorage.getItem(k); return v == null ? d : v; } catch(e){ return d; } }
+  function lsSet(k, v){ try { localStorage.setItem(k, v); } catch(e){} }
+
+  function precisionFor(px){
+    px = Math.abs(px || 0);
+    if (!isFinite(px) || px <= 0) return 6;
+    if (px >= 100) return 2;
+    if (px >= 1) return 4;
+    return Math.min(12, Math.ceil(-Math.log10(px)) + 4);
+  }
+  function fmtSol(n){ n = Math.abs(n||0); return n >= 1000 ? (n/1000).toFixed(1)+'K' : n.toFixed(2); }
+
+  /* Snap a fill's wall-clock ts onto the bar it happened in, so the arrow sits on the right candle
+     instead of wherever lightweight-charts' nearest-index guess lands. Fills outside the loaded
+     window are dropped rather than clamped to the edge — a marker on the wrong bar is a lie. */
+  function bucket(ts, times){
+    if (!times.length || ts < times[0]) return null;
+    var lo = 0, hi = times.length - 1;
+    while (lo < hi){ var mid = (lo + hi + 1) >> 1; if (times[mid] <= ts) lo = mid; else hi = mid - 1; }
+    return times[lo];
+  }
+
+  function buildMarkers(fills, times, isNarrow){
+    var groups = {};
+    (fills||[]).forEach(function(f){
+      var t = bucket(f.ts, times);
+      if (t == null) return;
+      var key = t + '|' + f.side;
+      var g = groups[key] || (groups[key] = { time:t, side:f.side, sol:0, labels:[], n:0 });
+      g.sol += (f.sol || 0); g.n++;
+      if (g.labels.indexOf(f.wallet_label) === -1) g.labels.push(f.wallet_label);
+    });
+    /* Every fill keeps its arrow, but only the biggest few keep a text label: 200+ labels on a
+       300-bar chart overlap into an unreadable blob (seen on $PUMP). Arrows still show WHERE,
+       labels answer WHO for the size that matters.
+       On a 375px phone even eight labels collide — a 16-char wallet label is ~85px of text and the
+       whole plot is 375px wide, so three of them already touch. Narrow gets 3 labels at 10 chars;
+       the arrows and the footer count still carry the full picture. */
+    var gs = Object.keys(groups).map(function(k){ return groups[k]; })
+              .sort(function(a,b){ return b.sol - a.sol; });
+    var LABEL_TOP = isNarrow ? 3  : 8;
+    var LABEL_LEN = isNarrow ? 10 : 16;
+    return gs.map(function(g, rank){
+      var lbl = (g.labels[0] || '').slice(0, LABEL_LEN);
+      if (g.labels.length > 1) lbl += ' +' + (g.labels.length - 1);
+      var buy = g.side !== 'sell';
+      return { time: g.time,
+               position: buy ? 'belowBar' : 'aboveBar',
+               color: buy ? '#3DF0A0' : '#FF4D5E',
+               shape: buy ? 'arrowUp' : 'arrowDown',
+               size: rank < LABEL_TOP ? 2 : 1,
+               text: rank < LABEL_TOP ? (lbl + ' ' + fmtSol(g.sol) + '◎') : '' };
+    }).sort(function(a,b){ return a.time - b.time; });
+  }
+
+  /* as-of clock time with its zone (ET), UTC when Intl has no zone data */
+  window.dosChartET = function(ts){
+    try { return new Intl.DateTimeFormat('en-US', {timeZone:'America/New_York', hour:'numeric', minute:'2-digit'}).format(new Date(ts*1000)) + ' ET'; }
+    catch(e){ return new Date(ts*1000).toISOString().slice(11,16) + ' UTC'; }
+  };
+  /* candles -> CSV (ISO UTC time + unix, OHLC). Header comments carry the source and as-of time. */
+  window.dosChartCsv = function(candles, meta){
+    meta = meta || {};
+    function c(v){ var s = v == null ? '' : String(v); if (/^[=+\-@]/.test(s) && !/^-?\d/.test(s)) s = "'" + s; return /[",\r\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
+    var out = ['# degenOS chart export · $' + String(meta.symbol || '').replace(/[\r\n]/g,' ') + ' · ' + (meta.mint || '') + ' · ' + (meta.tf || ''),
+               '# source: ' + String(meta.source || 'n/a').replace(/[\r\n]/g,' '),
+               '# as of ' + (meta.asOf ? new Date(meta.asOf*1000).toISOString().replace(/\.\d+Z$/,'Z') + ' (' + window.dosChartET(meta.asOf) + ')' : 'n/a'),
+               'time_utc,unix,open,high,low,close'];
+    (candles || []).forEach(function(k){
+      out.push([new Date(k.time*1000).toISOString().replace(/\.\d+Z$/,'Z'), k.time, k.open, k.high, k.low, k.close].map(c).join(','));
+    });
+    return out.join('\r\n') + '\r\n';
+  };
+
+  window.mountChart = function(containerId, mint, symbol, opts){
+    opts = opts || {};
+    var host = document.getElementById(containerId);
+    if (!host || !mint) return null;
+    var uid = 'dosch_' + containerId.replace(/[^A-Za-z0-9_]/g,'') ;
+    var sym = symbol || (mint.slice(0,4) + '…');
+    /* opts.tf is the page's DEFAULT (genesis charts minutes-old pairs, so it asks for 15m);
+       a timeframe the operator picked themselves always wins. */
+    var tfId = lsGet(TF_KEY, opts.tf || '1H');
+    if (!TFS.some(function(t){ return t.id === tfId; })) tfId = '1H';
+    var markersOn = lsGet(MK_KEY, 'on') !== 'off';
+    /* opts.network wins. Without it, a base58 mint is Solana; a 0x address is EVM on SOME chain,
+       so ask the server which one instead of assuming Solana and
+       charting nothing. Resolution is memoised per address for the page's lifetime. */
+    var network = opts.network ? String(opts.network).toLowerCase() : (/^0x/i.test(mint) ? null : 'solana');
+    var netReady = network ? Promise.resolve(network) : resolveNetwork(mint);
+    /* 300 bars across a 375px plot is under 1.3px per candle — an unreadable grey smear. Phones get
+       130, which keeps candles ~2.9px wide and still covers 5+ days at 1H. */
+    var wantLimit = opts.limit || 300;
+    function barLimit(){ return narrow() ? Math.min(wantLimit, 130) : wantLimit; }
+    function tgLabel(on){ return (narrow() ? 'Markers: ' : 'Wallet markers: ') + (on ? 'ON' : 'OFF'); }
+
+    host.innerHTML =
+      '<div class="dosch dosch-nodata" id="'+uid+'">'
+      + '<div class="dosch-hd">'
+      +   '<span class="dosch-ttl"><span class="dot none" id="'+uid+'_dot"></span>Price <b>$'+esc(sym)+'</b> <span id="'+uid+'_pair"></span><span class="dosch-nd" id="'+uid+'_nd">No data</span></span>'
+      +   '<span class="dosch-mode" id="'+uid+'_mode" hidden>line fallback</span>'
+      +   '<span class="dosch-tfs">'
+      +     TFS.map(function(t){ return '<button type="button" class="dosch-tf'+(t.id===tfId?' on':'')+'" data-tf="'+t.id+'">'+t.id+'</button>'; }).join('')
+      +     '<button type="button" class="dosch-toggle'+(markersOn?'':' off')+'" id="'+uid+'_tg" disabled hidden>'+tgLabel(markersOn)+'</button>'
+      +     '<span class="dosch-tf-note" id="'+uid+'_tfnote" hidden></span>'
+      +   '</span>'
+      + '</div>'
+      + '<div class="dosch-plot'+(opts.height==='short'?' short':'')+'" id="'+uid+'_plot"'
+      +   (typeof opts.height === 'number' ? ' style="height:'+opts.height+'px"' : '') + '>'
+      +   '<div class="dosch-state" id="'+uid+'_state">loading candles…</div>'
+      + '</div>'
+      + '<div class="dosch-ft">'
+      +   '<span class="dosch-legend" id="'+uid+'_leg" hidden><span class="k buy">&#9650; tracked buy</span><span class="k sell">&#9660; tracked sell</span></span>'
+      +   '<span class="k" id="'+uid+'_mk">—</span>'
+      +   '<span class="src" id="'+uid+'_src"></span>'
+      +   '<span class="dosch-xs"><button type="button" class="dosch-x" id="'+uid+'_csv" disabled aria-label="Download these candles as CSV">.csv</button>'
+      +   '<button type="button" class="dosch-x" id="'+uid+'_png" disabled aria-label="Download this chart as PNG">.png</button></span>'
+      + '</div>'
+      + '</div>';
+
+    var rootEl  = document.getElementById(uid);
+    var plotEl  = document.getElementById(uid+'_plot');
+    var stateEl = document.getElementById(uid+'_state');
+    var tgEl    = document.getElementById(uid+'_tg');
+    var mkEl    = document.getElementById(uid+'_mk');
+    var srcEl   = document.getElementById(uid+'_src');
+    var pairEl  = document.getElementById(uid+'_pair');
+    var modeEl  = document.getElementById(uid+'_mode');
+    var dotEl   = document.getElementById(uid+'_dot');
+    var ndEl    = document.getElementById(uid+'_nd');
+    var csvEl   = document.getElementById(uid+'_csv');
+    var pngEl   = document.getElementById(uid+'_png');
+    var noteEl  = document.getElementById(uid+'_tfnote');
+    var legEl   = document.getElementById(uid+'_leg');
+
+    /* One place decides how loudly a degraded render is announced: amber badge in the header, amber
+       status dot, and the footer sentence. Called with 'line', 'candles', or null (no data at all).
+       null = grey dot + "No data"; it is called with a mode only after real candles have rendered. */
+    function showMode(mode){
+      var none = (mode !== 'line' && mode !== 'candles');
+      var degraded = (mode === 'line');
+      modeEl.hidden = !degraded;
+      ndEl.hidden = !none;
+      dotEl.className = 'dot' + (none ? ' none' : degraded ? ' degraded' : ' real');
+      rootEl.className = 'dosch' + (none ? ' dosch-nodata' : degraded ? ' dosch-degraded' : ' dosch-real');
+      if (degraded){
+        modeEl.title = 'Degraded render: no candle source for this pair, so this is a price LINE, not '
+          + 'candles. Open/high/low are not available upstream — drawing bars would mean inventing '
+          + 'wicks and bodies. Highs and lows within a bar are not visible on this chart.';
+      }
+    }
+
+    var api = { chart:null, series:null, markers:[], times:[], destroyed:false, candles:[], src:'', asOf:null, _onData:[], _lastD:null, _lastM:null, setBaseMarkers:null };
+
+    /* exports carry the same source line the footer shows, plus the as-of time */
+    function stamp(){ return 'degenos-' + String(sym).replace(/[^A-Za-z0-9_-]+/g,'').slice(0,24) + '-' + tfId + '-' + new Date((api.asOf||Date.now()/1000)*1000).toISOString().slice(0,16).replace(/[-:T]/g,''); }
+    function save(name, blob){
+      if (window.DOS && window.DOS.download) return window.DOS.download(name, blob);
+      var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    }
+    csvEl.addEventListener('click', function(){
+      if (!api.candles.length) return;
+      save(stamp() + '.csv', new Blob([window.dosChartCsv(api.candles, {symbol: sym, mint: mint, tf: tfId, source: api.src, asOf: api.asOf})], {type:'text/csv;charset=utf-8'}));
+    });
+    pngEl.addEventListener('click', function(){
+      if (!api.chart || !api.chart.takeScreenshot) return;
+      try { api.chart.takeScreenshot().toBlob(function(b){ if (b) save(stamp() + '.png', b); }, 'image/png'); } catch(e){}
+    });
+    function exportsOn(on){ csvEl.disabled = !on; pngEl.disabled = !on; }
+    function finerTf(id){
+      if (id === '1s' || id === '1m') return null;
+      if (id === '5m') return '1m';
+      return '5m';
+    }
+    function setTf(id, persist){
+      tfId = id;
+      if (persist) lsSet(TF_KEY, tfId);
+      Array.prototype.forEach.call(host.querySelectorAll('.dosch-tf'), function(x){
+        x.className = 'dosch-tf' + (x.getAttribute('data-tf') === tfId ? ' on' : '');
+      });
+    }
+    function showTfNote(msg){
+      if (!noteEl) return;
+      if (msg){ noteEl.hidden = false; noteEl.textContent = msg; }
+      else { noteEl.hidden = true; noteEl.textContent = ''; }
+    }
+    function setMarkerChrome(hasMarks){
+      tgEl.hidden = !hasMarks;
+      tgEl.disabled = !hasMarks;
+      if (legEl) legEl.hidden = !hasMarks;
+    }
+    setMarkerChrome(false);
+
+    var lastChartReason = '';
+    /* Raw upstream detail (http codes, rate budgets, exceptions) never reaches visible text: it goes
+       to a data-upstream attribute + console.debug. Visible footer = plain words + real values. */
+    var RAW_UPSTREAM = /https?:|http \d|\b[45]\d\d\b|rate|budget|skipped|timeout|timed out|exception|traceback|error|refused|;/i;
+    function keepUpstream(el, raw){
+      raw = raw ? String(raw) : '';
+      if (raw){ el.setAttribute('data-upstream', raw); try{ console.debug('[chart] upstream: ' + raw); }catch(e){} }
+      else el.removeAttribute('data-upstream');
+    }
+    function plainReason(raw){
+      if (!raw) return 'No pool candles returned for this timeframe.';
+      return RAW_UPSTREAM.test(String(raw)) ? 'Candles unavailable · price sources did not answer.' : String(raw);
+    }
+    /* age = how long ago the served candles were fetched (server stale_s); if the server sent no
+       age, fall back to the last candle's open time. Unknown -> "age n/a", never a guess. */
+    function candleAge(staleS, lastT){
+      var s = (staleS > 0) ? staleS : (lastT > 0 ? Date.now() / 1000 - lastT : null);
+      if (s == null || !isFinite(s) || s < 0) return 'age n/a';
+      var mn = Math.round(s / 60);
+      return mn < 90 ? mn + 'm old' : mn < 2880 ? Math.round(mn / 60) + 'h old' : Math.round(mn / 1440) + 'd old';
+    }
+    window.dosChartCandleAge = candleAge; window.dosChartPlainReason = plainReason;
+    function state(msg, isErr){
+      stateEl.style.display = msg ? 'flex' : 'none';
+      stateEl.className = 'dosch-state' + (isErr ? ' err' : '');
+      if (msg === 'Chart unavailable'){
+        var why = lastChartReason || 'No pool candles returned for this pair yet.';
+        stateEl.innerHTML =
+          '<div class="dosch-empty-panel" role="status">'
+          + '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#7C8B83" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+          + '<path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/><line x1="2" y1="2" x2="22" y2="22"/></svg>'
+          + '<div class="dosch-empty-ttl">Chart unavailable</div>'
+          + '<div class="dosch-empty-why">' + esc(why) + '</div>'
+          + '<div class="dosch-empty-act">Switch timeframe (15m / 1H / 4H) or pick another liquid token.</div>'
+          + '</div>';
+      } else {
+        stateEl.textContent = msg || '';
+      }
+    }
+    function applyMarkers(){
+      if (!api.series) return;
+      var list = api._customMarkers != null ? api._customMarkers : api.markers;
+      api.series.setMarkers(markersOn ? list : []);
+    }
+    api._applyMarkers = applyMarkers;
+    tgEl.addEventListener('click', function(){
+      markersOn = !markersOn;
+      lsSet(MK_KEY, markersOn ? 'on' : 'off');
+      tgEl.textContent = tgLabel(markersOn);
+      tgEl.className = 'dosch-toggle' + (markersOn ? '' : ' off');
+      applyMarkers();
+    });
+    Array.prototype.forEach.call(host.querySelectorAll('.dosch-tf'), function(b){
+      b.addEventListener('click', function(){
+        tfId = b.getAttribute('data-tf'); lsSet(TF_KEY, tfId);
+        showTfNote('');
+        Array.prototype.forEach.call(host.querySelectorAll('.dosch-tf'), function(x){
+          x.className = 'dosch-tf' + (x.getAttribute('data-tf') === tfId ? ' on' : '');
+        });
+        clearInterval(iv); iv = setInterval(load, refreshMs());
+        load();
+      });
+    });
+
+    function ensureChart(LWC, mode){
+      /* mode 'line' = degraded price-line data (DefiLlama fallback, o=h=l=c) — an area series is
+         the honest render; candlesticks would just be flat dashes pretending to be OHLC. */
+      mode = (mode === 'line') ? 'line' : 'candles';
+      if (api.chart && api.mode === mode) return;
+      if (api.chart && api.series){
+        try{ api.chart.removeSeries(api.series); }catch(e){}
+        api.series = null;
+      }
+      if (!api.chart){
+        api.chart = LWC.createChart(plotEl, {
+          layout: { background:{ type:'solid', color:'#121A16' }, textColor:'#7C8B83',
+                    fontFamily:(getComputedStyle(document.documentElement).getPropertyValue('--mono').trim() || 'ui-monospace,monospace'), fontSize:10 },
+          grid: { vertLines:{ color:'#161F1B' }, horzLines:{ color:'#161F1B' } },
+          rightPriceScale: { borderColor:'#1E2A24' },
+          timeScale: { borderColor:'#1E2A24', timeVisible:true, secondsVisible:false },
+          crosshair: { mode: 0, vertLine:{ color:'#2A3A33', labelBackgroundColor:'#1E2A24' },
+                       horzLine:{ color:'#2A3A33', labelBackgroundColor:'#1E2A24' } },
+          handleScale: { axisPressedMouseMove: false },
+          autoSize: false, height: plotEl.clientHeight, width: plotEl.clientWidth
+        });
+        var ro = new ResizeObserver(function(){
+          if (api.destroyed || !api.chart) return;
+          api.chart.applyOptions({ width: plotEl.clientWidth, height: plotEl.clientHeight });
+        });
+        ro.observe(plotEl);
+        api.ro = ro;
+      }
+      api.mode = mode;
+      api.series = (mode === 'line')
+        ? api.chart.addAreaSeries({ lineColor:'#3DF0A0', topColor:'rgba(61,240,160,.18)',
+                                    bottomColor:'rgba(61,240,160,0)', lineWidth:2 })
+        : api.chart.addCandlestickSeries({
+            upColor:'#3DF0A0', downColor:'#FF4D5E', borderUpColor:'#3DF0A0', borderDownColor:'#FF4D5E',
+            wickUpColor:'rgba(61,240,160,.7)', wickDownColor:'rgba(255,77,94,.7)'
+          });
+    }
+
+    function load(){
+      var t = TFS.filter(function(x){ return x.id === tfId; })[0] || TFS[1];
+      var isNarrow = narrow(), limit = barLimit();
+      state('loading candles…');
+      mkEl.textContent = '—'; srcEl.textContent = '';
+      tgEl.textContent = tgLabel(markersOn);
+      tgEl.disabled = true;                              /* no toggle (and no colour) until candles land */
+      var cReq = netReady.then(function(net){
+        if (net) network = net;
+        /* unresolved 0x: no network param, the server retries resolution and answers honestly */
+        var cUrl = '/cockpit/api/chart/' + encodeURIComponent(mint)
+                 + '?tf=' + t.tf + '&agg=' + t.agg + '&limit=' + limit
+                 + (network ? '&network=' + encodeURIComponent(network) : '');
+        return getJSON(cUrl);
+      });
+      Promise.all([
+        loadLWC(),
+        cReq.catch(function(e){ return { ok:false, error:'chart feed unreachable' }; }),
+        getJSON('/cockpit/api/chart/' + encodeURIComponent(mint) + '/markers?limit=250')
+          .catch(function(e){ return { ok:false, error:'marker feed unreachable', markers:[] }; })
+      ]).then(function(res){
+        if (api.destroyed) return;
+        var LWC = res[0], d = res[1] || {}, m = res[2] || {};
+        var candles = d.candles || [];
+        if (!d.ok || !candles.length || candles.length < 24){
+          var nextTf = finerTf(tfId);
+          if (nextTf){
+            setTf(nextTf, false);
+            showTfNote('Switched to ' + nextTf + ' — new pair');
+            try { clearInterval(iv); iv = setInterval(load, refreshMs()); } catch(e){}
+            load();
+            return;
+          }
+        }
+        if (!d.ok || !candles.length){
+          if (api.chart){ api.chart.remove(); api.chart = null; api.series = null; if (api.ro) api.ro.disconnect(); }
+          lastChartReason = plainReason(d && d.error);
+          state('Chart unavailable');
+          mkEl.textContent = '—';
+          setMarkerChrome(false);
+          showMode(null);
+          keepUpstream(srcEl, [d && d.error, d && d.fallback_reason].filter(Boolean).join(' | '));
+          srcEl.textContent = 'Candles unavailable';
+          api.candles = []; exportsOn(false);
+          api._lastD = d; api._lastM = m; api._bucket = bucket;
+          api._onData.forEach(function(fn){ try{ fn(api, d, m); }catch(e){} });
+          return;
+        }
+        state('');
+        ensureChart(LWC, d.mode);
+        var px = candles[candles.length-1].close;
+        api.series.applyOptions({ priceFormat: { type:'price', precision: precisionFor(px),
+                                                 minMove: Math.pow(10, -precisionFor(px)) } });
+        api.series.setData(candles.map(api.mode === 'line'
+          ? function(c){ return { time: c.time, value: c.close }; }
+          : function(c){ return { time: c.time, open: c.open, high: c.high, low: c.low, close: c.close }; }));
+        api.times = candles.map(function(c){ return c.time; });
+        api.chart.timeScale().fitContent();
+        showMode(d.mode === 'line' ? 'line' : 'candles');   /* real candles are on screen: now it may go green */
+        pairEl.textContent = d.pair ? '· ' + d.pair : '';
+
+        var fills = (m.markers || []).filter(function(f){ return f.ts >= api.times[0]; });
+        api.markers = buildMarkers(fills, api.times, isNarrow);
+        /* exit-fire verticals (sweep item 11): cohort-exit log fires drawn where the price is.
+           Amber squares, always labeled — an exit event outranks any fill label budget. Same
+           bar-snapping rule as fills: an event outside the loaded window is dropped, not clamped. */
+        (m.exit_fires || []).forEach(function(x){
+          var t = bucket(x.ts, api.times);
+          if (t == null) return;
+          api.markers.push({ time: t, position: 'aboveBar', color: '#E5B24A',
+                             shape: 'square', size: 2, text: 'EXIT FIRED' });
+        });
+        api.markers.sort(function(a,b){ return a.time - b.time; });
+        applyMarkers();
+
+        if (!m.ok){
+          mkEl.innerHTML = '<span class="muted">Wallet markers unavailable</span>'; mkEl.setAttribute('data-upstream', String(m.error || 'feed error')); try { console.warn('wallet markers:', m.error || 'feed error'); } catch (e) {}
+          setMarkerChrome(false);
+        } else if (!(m.markers || []).length){
+          mkEl.textContent = 'no tracked-wallet fills on this token yet';
+          setMarkerChrome(false);
+        } else if (!api.markers.length){
+          mkEl.textContent = (m.count) + ' tracked-wallet fills — all older than this window';
+          setMarkerChrome(false);
+        } else {
+          setMarkerChrome(true);
+          var b = 0, s = 0;
+          api.markers.forEach(function(x){ if (x.shape === 'arrowUp') b++; else s++; });
+          mkEl.textContent = fills.length + ' tracked fills · ' + m.tracked_wallets + ' wallets · '
+            + b + ' buy / ' + s + ' sell marks' + (m.capped ? ' (top ' + m.count + ' by size)' : '');
+        }
+        srcEl.textContent = (candles.length < 4 ? 'new pair · only ' + candles.length + (candles.length === 1 ? ' candle' : ' candles') + ' so far · ' : '')
+          + (d.stale ? 'Candles delayed · ' + candleAge(d.stale_s || d.age_s, candles[candles.length-1].time) + ' · ' : '')
+          + (d.mode === 'line' ? 'PRICE LINE, NOT CANDLES: ' : d.stale ? 'source: ' : 'candles: ') + esc(d.source || 'n/a') + ' ' + esc(d.timeframe || '')
+          + (d.mode === 'line' ? ' — no candle source for this pair, so no open/high/low' : '')
+          + ' · fills: ' + esc((m && m.fills_source) || 'degenOS tape');
+        keepUpstream(srcEl, d.fallback_reason);
+        api.candles = candles; api.asOf = Date.now() / 1000; api.src = srcEl.textContent;
+        srcEl.textContent += ' · as of ' + window.dosChartET(api.asOf);
+        exportsOn(true);
+        api._lastD = d; api._lastM = m; api._bucket = bucket;
+        api._onData.forEach(function(fn){ try{ fn(api, d, m); }catch(e){} });
+      }).catch(function(e){
+        if (api.destroyed) return;
+        lastChartReason = 'Chart feed unreachable.';
+        state('Chart unavailable');
+        showMode(null);
+        api.candles = []; exportsOn(false);
+      });
+    }
+
+    load();
+    /* fine timeframes refresh faster — a 1s/1m chart lagging 90s behind the tape defeats its
+       purpose. Server-side per-tf cache keeps the extra polls cheap. */
+    function refreshMs(){
+      for (var i = 0; i < TFS.length; i++) if (TFS[i].id === tfId) return TFS[i].bar <= 60 ? 25000 : 90000;
+      return 90000;
+    }
+    var iv = setInterval(load, refreshMs());
+    /* Crossing the phone/desktop boundary changes the bar budget and the marker-label budget, so it
+       needs a refetch, not just the ResizeObserver's width nudge. Rotating a phone lands here. */
+    var mq = null;
+    try {
+      mq = window.matchMedia('(max-width:480px)');
+      var onMq = function(){ if (!api.destroyed) load(); };
+      if (mq.addEventListener) mq.addEventListener('change', onMq); else mq.addListener(onMq);
+      api.mq = mq; api.onMq = onMq;
+    } catch(e){}
+    return { reload: load,
+             getApi: function(){ return api; },
+             onData: function(fn){ api._onData.push(fn); if (api.candles && api.candles.length) fn(api, api._lastD, api._lastM); },
+             setCustomMarkers: function(list){ api._customMarkers = list; applyMarkers(); },
+             jumpToTime: function(ts){
+               if (!api.chart || !api.times.length) return;
+               var t = bucket(ts, api.times) || api.times[0];
+               var idx = api.times.indexOf(t);
+               if (idx >= 0){
+                 try { api.chart.timeScale().setVisibleLogicalRange({from: Math.max(0, idx - 22), to: Math.min(api.times.length - 1, idx + 22)}); } catch(e){}
+               }
+             },
+             /* pages that mount before their own payload lands (so the chart is not held hostage
+                by a slow token API) can fill the ticker in afterwards */
+             setSymbol: function(s){ var b = host.querySelector('.dosch-ttl b'); if (b && s) b.textContent = '$' + s; },
+             destroy: function(){ api.destroyed = true; clearInterval(iv);
+               if (api.ro) api.ro.disconnect();
+               if (api.mq && api.onMq){
+                 if (api.mq.removeEventListener) api.mq.removeEventListener('change', api.onMq);
+                 else if (api.mq.removeListener) api.mq.removeListener(api.onMq);
+               }
+               if (api.chart){ api.chart.remove(); api.chart = null; }
+               host.innerHTML = ''; } };
+  };
+})();
+</script>
+<!-- ============ /CHART BLOCK ============ -->
+
+<script>
+(function(){
+  'use strict';
+  var q=new URLSearchParams(location.search);var initialMint=q.get('mint')||'';
+  var state = {
+    mint: initialMint,
+    tokens: [],
+    detail: null,
+    sort: 'trending',
+    railTf: '1h',
+    splitTf: 'h24',
+    query: '',
+    lowerTab: (location.hash === '#feed') ? 'smart' : 'smart',
+    mobTab: 'tokens'
+  };
+
+  var chartCtrl = null;
+  var chartEnh = null;
+  var tradeCtrl = null;
+
+  function boot(){
+    var C = window.DOSComponents;
+    if (!C) return;
+
+    var tapeEl = document.getElementById('dosTape');
+    var leftEl = document.getElementById('dosColLeft');
+    var headEl = document.getElementById('dosTokHead');
+    var splitEl = document.getElementById('dosSplitBar');
+    var lowerEl = document.getElementById('dosLowerTabs');
+    var statsEl = document.getElementById('dosStatsCol');
+    var feedEl = document.getElementById('dosFeedCol');
+    var tradeEl = document.getElementById('dosTradePanel');
+    var gradeEl = document.getElementById('dosGradePanel');
+    var sheetEl = document.getElementById('dosSheet');
+    var backdropEl = document.getElementById('dosSheetBackdrop');
+    var stickyEl = document.getElementById('dosStickyBar');
+    var rightEl = document.getElementById('dosColRight');
+    var bottomGridEl = document.getElementById('dosBottomGrid');
+
+    function openSheet(){ backdropEl.classList.add('open'); sheetEl.classList.add('open'); }
+    function closeSheet(){ backdropEl.classList.remove('open'); sheetEl.classList.remove('open'); }
+    backdropEl.addEventListener('click', closeSheet);
+
+    function applyMobileVisibility(){
+      if (window.innerWidth > 1080){
+        leftEl.classList.add('mob-open');
+        rightEl.classList.remove('mob-open');
+        lowerEl.hidden = false;
+        statsEl.hidden = false;
+        feedEl.hidden = false;
+        gradeEl.hidden = false;
+        return;
+      }
+      var m = state.mobTab;
+      leftEl.classList.toggle('mob-open', m === 'tokens');
+      lowerEl.hidden = !(m === 'smart');
+      statsEl.hidden = !(m === 'stats' || m === 'tokens');
+      feedEl.hidden = !(m === 'feed' || m === 'tokens');
+      rightEl.classList.toggle('mob-open', m === 'checks');
+      if (tradeEl) tradeEl.hidden = (m === 'checks');
+      if (gradeEl) gradeEl.hidden = false;
+    }
+    window.addEventListener('resize', applyMobileVisibility);
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-mtab]'), function(b){
+      b.addEventListener('click', function(){
+        state.mobTab = b.getAttribute('data-mtab');
+        Array.prototype.forEach.call(document.querySelectorAll('[data-mtab]'), function(x){
+          x.classList.toggle('on', x === b);
+        });
+        if (state.mobTab === 'smart') renderLower();
+        applyMobileVisibility();
+      });
+    });
+
+    var topSearch = document.getElementById('dosTopSearch');
+    if (topSearch){
+      function syncPlaceholder(){ topSearch.placeholder = window.innerWidth <= 560 ? 'Search' : 'Search token, CA, or @wallet..'; }
+      syncPlaceholder(); window.addEventListener('resize', syncPlaceholder);
+      document.addEventListener('keydown', function(ev){
+        if (ev.key === '/' && document.activeElement !== topSearch){ ev.preventDefault(); topSearch.focus(); }
+      });
+      topSearch.addEventListener('input', function(){ state.query = topSearch.value; renderList(); });
+      topSearch.addEventListener('keydown', function(ev){
+        if (ev.key === 'Enter'){
+          var v = topSearch.value.trim();
+          if (/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(v) || /^0x[0-9a-fA-F]{40}$/.test(v)) selectMint(v);
+        }
+      });
+    }
+
+    function renderList(){
+      C.renderTokenList(leftEl, state.tokens, {sort:state.sort, tf:state.railTf, query:state.query, mint:state.mint}, {
+        onFilter: function(q){ state.query = q; renderList(); },
+        onSort: function(s){ state.sort = s; renderList(); },
+        onTf: function(tf){ state.railTf = tf; renderList(); },
+        onRefresh: renderList,
+        onSelect: selectMint,
+        onTrenches: function(){ state.lowerTab = 'trenches'; state.mobTab = 'smart'; renderLower(); applyMobileVisibility(); }
+      });
+    }
+
+    function renderLower(){
+      C.renderLowerTabs(lowerEl, state.detail, state.tokens, state.lowerTab, {
+        onTab: function(tab){ state.lowerTab = tab; renderLower(); },
+        onSelect: selectMint
+      });
+    }
+
+    function renderSplit(){
+      var card = (state.detail && state.detail.card) || {};
+      C.renderSplitBar(splitEl, card, state.splitTf, function(tf){ state.splitTf = tf; renderSplit(); });
+    }
+
+    function selectMint(mint){
+      if (!mint) return;
+      state.mint = mint;
+      renderList();
+      loadToken(mint);
+    }
+
+    function loadToken(mint){
+      if (!mint) return;
+      if (chartCtrl) chartCtrl.destroy();
+      var tokRow = state.tokens.filter(function(x){ return x.mint === mint; })[0];
+      var tokNet = (tokRow && tokRow.chain) ? String(tokRow.chain).toLowerCase() : null;
+      chartCtrl = window.mountChart('chartHost', mint, '', {height: window.innerWidth <= 560 ? 165 : 265, network: tokNet});
+      if (chartCtrl){
+        chartEnh = C.attachChartEnhancements({
+          filterEl: document.getElementById('dosLayerFilters'),
+          hoverEl: document.getElementById('dosHoverCard'),
+          lpBannerEl: document.getElementById('dosLpBanner'),
+          calloutsEl: document.getElementById('dosCallouts'),
+          chartCtrl: chartCtrl
+        });
+      }
+      fetch('/cockpit/api/terminal/token/' + encodeURIComponent(mint), {cache: 'no-store'})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          state.detail = d || {};
+          var card = state.detail.card || {};
+          if (chartCtrl && card.symbol) chartCtrl.setSymbol(card.symbol);
+          if (chartEnh) chartEnh.updateDetail(state.detail);
+          C.renderTokenHeader(headEl, mint, card, state.detail);
+          renderSplit();
+          renderLower();
+          C.renderStatsAndFeed(statsEl, feedEl, state.detail);
+          if (!tradeCtrl){
+            tradeCtrl = C.renderTradePanel(tradeEl, gradeEl, sheetEl, stickyEl, {
+              mint: mint, card: card, detail: state.detail,
+              onOpenSheet: openSheet, onCloseSheet: closeSheet
+            });
+          } else {
+            tradeCtrl.setToken(mint, card, state.detail);
+          }
+        })
+        .catch(function(){
+          headEl.innerHTML = '<div class="dos-empty">No data — token summary unavailable.</div>';
+          renderSplit();
+          renderLower();
+          C.renderStatsAndFeed(statsEl, feedEl, {});
+        });
+    }
+
+    function loadFeedAndTicker(){
+      fetch('/cockpit/api/terminal/ticker', {cache: 'no-store'})
+        .then(function(r){ return r.json(); })
+        .then(function(d){ C.renderTickerTape(tapeEl, d, selectMint); })
+        .catch(function(){ C.renderTickerTape(tapeEl, null, selectMint); });
+
+      Promise.all([
+        fetch('/cockpit/api/genesis', {cache: 'no-store'}).then(function(r){ return r.json(); }),
+        fetch('/cockpit/api/terminal/references', {cache: 'no-store'}).then(function(r){ return r.json(); }).catch(function(){ return {tokens: []}; })
+      ])
+        .then(function(res){
+          var d = res[0] || {};
+          var refs = (res[1] && res[1].tokens) || [];
+          state.tokens = C.filterAndDedupeTokens((d.tokens || []).concat(refs));
+          renderList();
+          if (!state.mint && state.tokens.length){
+            C.pickDefaultMintAsync(state.tokens).then(function(m){
+              if (!state.mint && m) selectMint(m);
+            });
+          } else if (!state.mint){
+            headEl.innerHTML = '<div class="dos-empty">No data — no graded tokens in feed right now.</div>';
+            renderSplit();
+            renderLower();
+            C.renderStatsAndFeed(statsEl, feedEl, {});
+            C.renderTradePanel(tradeEl, gradeEl, sheetEl, stickyEl, {mint: '', card: {}, detail: {}, onOpenSheet: openSheet, onCloseSheet: closeSheet});
+          }
+        })
+        .catch(function(){
+          state.tokens = [];
+          renderList();
+          if (!state.mint){
+            headEl.innerHTML = '<div class="dos-empty">No data, feed unavailable.</div>';
+          }
+        });
+    }
+
+    /* Public extract: say which data mode this server runs in, before anything else is read. */
+    fetch('/cockpit/api/status', {cache: 'no-store'}).then(function(r){ return r.json(); }).then(function(st){
+      var bn = document.getElementById('dosDemoBanner');
+      if (!bn || !st || !st.mode) return;
+      if (st.mode === 'fixture') document.body.classList.add('dos-fixture');
+      bn.textContent = st.mode_note || '';
+      bn.hidden = !st.mode_note;
+    }).catch(function(){});
+
+    applyMobileVisibility();
+    loadFeedAndTicker();
+    if (state.mint) loadToken(state.mint);
+  }
+
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot);
+  else boot();
+})();
+</script>
+</body>
+</html>

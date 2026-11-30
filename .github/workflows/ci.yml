@@ -17,3 +17,19 @@ jobs:
           python-version: "3.12"
       - name: Check docs, links and diagrams
         run: python .github/scripts/check_docs.py
+
+  terminal:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Terminal extract tests (offline, fixture data)
+        run: python -m unittest discover -s terminal/tests -t terminal -v
+      - name: Preview script smoke
+        run: |
+          DEGENOS_MODE=fixture ./terminal/run_preview.sh 8795 &
+          for i in $(seq 1 60); do curl -fsS http://127.0.0.1:8795/healthz && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8795/cockpit/api/status | python -c "import json,sys; d=json.load(sys.stdin); assert d['mode']=='fixture' and d['trading'] is False, d"
+          curl -fsS -o /dev/null http://127.0.0.1:8795/terminal

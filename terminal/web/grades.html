@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0B0D10">
+<meta name="color-scheme" content="dark">
+<title>degenOS wallet grades</title>
+<link rel="icon" type="image/png" href="/cockpit/static/icon-192.png">
+<link rel="stylesheet" href="/cockpit/static/hud-chrome.css">
+<link rel="stylesheet" href="/cockpit/static/terminal-skin.css">
+<script src="/cockpit/static/hud-chrome.js" defer></script>
+<style>
+.gx{max-width:1180px;margin:0 auto;padding:14px 14px 28px}
+.gx h1{font-size:18px;margin:6px 0 4px}
+.gx .lede{color:var(--text-2);font-size:12.5px;line-height:1.5;max-width:880px;margin:0 0 12px}
+.gx .trust{font-size:12px;line-height:1.5;margin:0 0 12px;padding:10px 12px}
+.gx table{width:100%;border-collapse:collapse;font-size:12px}
+.gx th{font-weight:600;color:var(--text-3);text-align:right;padding:7px 8px;border-bottom:1px solid var(--line,#1E2A24);white-space:nowrap;font-size:10.5px;text-transform:uppercase;letter-spacing:.05em}
+.gx th:first-child,.gx td:first-child{text-align:left}
+.gx td{padding:7px 8px;border-bottom:1px solid rgba(255,255,255,.05);text-align:right;white-space:nowrap}
+.gx tr.sel td{background:rgba(255,176,0,.07)}
+.gx td a{color:var(--cyan);font-weight:600}
+.gx .why{color:var(--text-3);white-space:normal;text-align:left;max-width:260px;font-size:11px}
+.gx .up{color:var(--green)} .gx .dn{color:var(--red)}
+.gx .wrap{overflow-x:auto}
+.gx .detail{padding:12px;margin:0 0 12px;font-size:12px;line-height:1.6}
+.gx .detail .kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:4px 18px}
+.gx .detail .k{color:var(--text-3)}
+.gx .chain{font-size:12px;line-height:1.6;margin:0 0 12px;padding:10px 12px}
+.gx .chain .mono{word-break:break-all}
+.gx a.tx{font-family:var(--mono,ui-monospace,monospace);font-weight:500}
+.gx .show-m{display:none}
+.gx .ok{color:var(--green)} .gx .muted{color:var(--text-3)}
+.dos-devnet-badge{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:#C9B6FF;border:1px solid rgba(153,69,255,.55);background:rgba(153,69,255,.12);
+  border-radius:999px;padding:2px 9px;margin-right:6px}
+.dos-devnet-badge::before{content:"";width:6px;height:6px;border-radius:50%;background:#9945FF}
+@media (max-width:560px){.gx .hide-m{display:none}.gx .show-m{display:inline}.gx td,.gx th{padding:6px 5px}}
+</style>
+</head>
+<body>
+<div class="dos-demo-banner" id="dosDemoBanner" hidden></div>
+<header class="dos-top">
+  <div class="dos-brand-grp">
+    <a class="brand" href="/terminal" aria-label="degenOS terminal"><span class="mark" aria-hidden="true">C:\&gt;</span><span>degenOS</span></a>
+    <nav class="dos-nav" aria-label="Primary">
+      <a href="/terminal">Terminal</a>
+      <a href="/grades" class="on">Wallet grades</a>
+    </nav>
+  </div>
+  <div class="dos-top-right"><span class="dos-devnet-badge" id="devnetBadge" title="Grades attested on Solana devnet" hidden>Devnet</span><span class="dos-quotes-badge">Quotes only</span></div>
+</header>
+<main class="gx">
+  <h1>Copier expectancy: would copying this wallet have made <em>you</em> money?</h1>
+  <p class="lede">Most wallet trackers rank wallets by the wallet's own profit. This grader asks a different question: if you
+    saw the buy, waited the realistic copy delay, bought from someone else's fill, held six hours and paid a $500 round
+    trip plus fees, what did you net? Own P&amp;L is shown next to it so you can see where the two disagree.</p>
+  <div id="detail"></div>
+  <div class="panel trust" id="trust">Loading…</div>
+  <div class="panel chain" id="chain" hidden></div>
+  <div class="panel wrap"><table>
+    <thead><tr><th>Wallet</th><th>Own P&amp;L</th><th>Copier exp.</th><th class="hide-m">Win rate (95% CI)</th><th class="hide-m">n / tokens</th><th>Status</th><th class="hide-m">Why</th><th>Devnet<span class="hide-m"> tx</span></th></tr></thead>
+    <tbody id="rows"><tr><td colspan="8">Loading…</td></tr></tbody>
+  </table></div>
+</main>
+<div class="sysfoot" data-dos-footer data-status-url="/cockpit/api/status" aria-label="System status"><div class="sf-line" role="status">Status: n/a</div></div>
+<script>
+(function(){
+  'use strict';
+  function esc(s){ return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];}); }
+  function pct(v){ if (v==null||!isFinite(v)) return '<span style="color:var(--text-3)">n/a</span>'; var n=v*100; return '<span class="'+(n>0?'up':n<0?'dn':'')+'">'+(n>0?'+':'')+n.toFixed(1)+'%</span>'; }
+  function status(w){
+    if (w.eligible) return '<span class="pill pill-cyan">Copyable</span>';
+    if (w.demote_reason) return '<span class="pill pill-red">Demoted</span>';
+    if (!w.probation_passed) return '<span class="pill pill-grey">Probation</span>';
+    return '<span class="pill pill-amber">Graded</span>';
+  }
+  function why(w){
+    if (w.eligible) return 'Passed probation and every fail-closed gate';
+    return w.demote_reason || w.quality_block || (w.n < 15 ? 'Fewer than 15 graded copies' : (w.unique_tokens < 5 ? 'Fewer than 5 tokens' : 'Below the +5% copy bar'));
+  }
+  var EXT=' target="_blank" rel="noopener noreferrer"';
+  function short(s){ s=String(s||''); return s.length>12 ? s.slice(0,4)+'…'+s.slice(-4) : s; }
+  function txcell(w){
+    var d=w.devnet; if (!d) return '<span class="muted">n/a</span>';
+    return '<a class="tx" data-pda="'+esc(d.pda)+'" href="'+esc(d.tx_url)+'"'+EXT+' title="Devnet transaction '+esc(d.signature)+'"><span class="hide-m">'+esc(short(d.signature))+'</span><span class="show-m">tx</span> ↗</a>';
+  }
+  function chainPanel(o){
+    var el=document.getElementById('chain'), bd=document.getElementById('devnetBadge');
+    if (!o || !o.deployed){ el.hidden=false; el.innerHTML='<b>On-chain:</b> <span class="muted">'+esc((o&&o.note)||'No devnet attestations in this build.')+'</span>'; return; }
+    bd.hidden=false;
+    var check = o.verify_error ? '<span class="dn">'+esc(o.verify_error)+'</span>, showing cached signatures'
+      : (o.onchain_match!=null ? '<span class="ok">'+esc(o.onchain_match)+'/'+esc(o.count)+' read back from devnet and match these grades</span>'
+      : '<span class="muted">cached signatures (devnet read-back off in this build)</span>');
+    el.hidden=false;
+    el.innerHTML='<b>On-chain: every grade below is attested on Solana devnet</b> · '+esc(o.count)+' attestations · '+check
+      + '<br><span class="muted">Program</span> <a class="mono" href="'+esc(o.program_url)+'"'+EXT+'>'+esc(o.program_id)+'</a>'
+      + ' <span class="muted">· stores a hash of the wallet id, the status, own and copier P&amp;L in basis points and grader '+esc(o.grader_version)+' · devnet only, no real funds</span>';
+  }
+  function markVerified(o){
+    if (!o || !o.verified) return;
+    Array.prototype.forEach.call(document.querySelectorAll('a.tx[data-pda]'), function(a){
+      var v=o.verified[a.getAttribute('data-pda')];
+      if (v===true) a.insertAdjacentHTML('beforebegin','<span class="ok" title="Read back from devnet: matches">✓ </span>');
+      else if (v===false) a.insertAdjacentHTML('beforebegin','<span class="dn" title="On-chain data does not match this grade">✗ </span>');
+    });
+  }
+  var sel = (location.pathname.match(/^\/cockpit\/wallet\/([^\/]+)/) || [])[1];
+  if (sel) sel = decodeURIComponent(sel);
+  fetch('/cockpit/api/status',{cache:'no-store'}).then(function(r){return r.json();}).then(function(st){
+    var bn=document.getElementById('dosDemoBanner');
+    bn.textContent = (st.mode==='free' ? 'WALLET GRADES USE THE FIXTURE TAPE: synthetic wallets, not real addresses · ' : '') + (st.mode_note||'');
+    bn.hidden = !bn.textContent;
+  }).catch(function(){});
+  fetch('/cockpit/api/grades',{cache:'no-store'}).then(function(r){return r.json();}).then(function(d){
+    var t = d.trust || {};
+    document.getElementById('trust').innerHTML =
+      '<b>Population trust gate: '+(t.trusted?'<span class="up">passed</span>':'<span class="dn">not passed</span>')+'</b> · '
+      + esc(t.cleared)+' wallets cleared probation · '+esc(t.reason||'')
+      + '<br><span style="color:var(--text-3)">Grader '+esc(d.grader_version)+' · source: '+esc(d.source)
+      + ' · copy delay '+esc((d.wallets[0]||{}).delay_s)+'s · positive grades need this gate to pass</span>';
+    var rows = d.wallets || [];
+    document.getElementById('rows').innerHTML = rows.map(function(w){
+      return '<tr'+(w.addr===sel?' class="sel"':'')+'><td><a href="/cockpit/wallet/'+encodeURIComponent(w.addr)+'">'+esc(w.label)+'</a></td>'
+        + '<td>'+pct(w.own_pnl_median)+'</td>'
+        + '<td><b>'+pct(w.copier_exp)+'</b></td>'
+        + '<td class="hide-m mono">'+(w.copier_wr==null?'n/a':Math.round(w.copier_wr*100)+'%')+(w.copier_wr_wilson?' <span style="color:var(--text-3)">('+Math.round(w.copier_wr_wilson[0]*100)+'–'+Math.round(w.copier_wr_wilson[1]*100)+')</span>':'')+'</td>'
+        + '<td class="mono hide-m">'+esc(w.n)+' / '+esc(w.unique_tokens)+'</td>'
+        + '<td>'+status(w)+'</td><td class="why hide-m">'+esc(why(w))+'</td><td>'+txcell(w)+'</td></tr>';
+    }).join('') || '<tr><td colspan="8">No data</td></tr>';
+    chainPanel(d.onchain);
+    fetch('/cockpit/api/onchain',{cache:'no-store'}).then(function(r){return r.json();}).then(function(o){ chainPanel(o); markVerified(o); }).catch(function(){});
+    if (sel){
+      fetch('/cockpit/api/wallet/'+encodeURIComponent(sel),{cache:'no-store'}).then(function(r){return r.json();}).then(function(x){
+        var el=document.getElementById('detail');
+        if (!x.ok){ el.innerHTML='<div class="panel detail">No data: '+esc(x.error)+'</div>'; return; }
+        var w=x.wallet;
+        function kv(k,v){ return '<div><span class="k">'+esc(k)+'</span> '+v+'</div>'; }
+        el.innerHTML='<div class="panel detail"><b>'+esc(w.label)+'</b> <span class="mono" style="color:var(--text-3)">'+esc(w.addr)+'</span>'
+          + '<div class="kv" style="margin-top:8px">'
+          + kv('Own P&amp;L (median)', pct(w.own_pnl_median))
+          + kv('Copier gross (median)', pct(w.gross_exp))
+          + kv('Copier net, +'+esc(w.delay_s)+'s', pct(w.copier_exp))
+          + kv('Copier net, +'+esc(w.delay_cons_s)+'s floor', pct(w.copier_exp_5m))
+          + kv('Stress (unmarked at −85%)', pct(w.copier_exp_stress))
+          + kv('Unmarked share', esc(w.unmarked_share))
+          + kv('Uncopyable buys', esc(w.n_uncopyable))
+          + kv('Fees per side', esc(w.fee_side_pct)+'%')
+          + kv('Status', status(w)+' <span style="color:var(--text-3)">'+esc(why(w))+'</span>')
+          + (w.devnet ? kv('Devnet attestation tx', '<a class="tx" href="'+esc(w.devnet.tx_url)+'"'+EXT+'>'+esc(short(w.devnet.signature))+' ↗</a>')
+              + kv('Attestation account', '<a class="tx" href="'+esc(w.devnet.pda_url)+'"'+EXT+'>'+esc(short(w.devnet.pda))+' ↗</a>')
+              + kv('Wallet id hash (on chain)', '<span class="mono">'+esc(short(w.wallet_hash))+'</span>') : '')
+          + '</div></div>';
+      });
+    }
+  }).catch(function(){ document.getElementById('trust').textContent='No data: grades unavailable.'; });
+})();
+</script>
+</body>
+</html>

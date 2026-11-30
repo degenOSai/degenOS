@@ -39,6 +39,11 @@ These are not live yet:
 - Conviction badge and exit alerts, which will warn you when the wallets it tracks start selling
 - Access (Pass / Genesis), listed as coming soon on [degenos.ai](https://degenos.ai)
 
+## Source code
+
+A runnable, read-only extract of the terminal and the wallet grader is in [terminal/](terminal/README.md). It runs
+locally with Python alone, on synthetic fixture data or free public data, with no keys.
+
 ## Links
 
 - Product: [degenos.ai](https://degenos.ai)
