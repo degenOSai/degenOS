@@ -50,7 +50,7 @@
   <div id="detail"></div>
   <div class="panel trust" id="trust">Loading…</div>
   <div class="panel wrap"><table>
-    <thead><tr><th>Wallet</th><th class="hide-m">Own P&amp;L</th><th>Copier exp.</th><th class="hide-m">Win rate (95% CI)</th><th>n / tokens</th><th>Status</th><th class="hide-m">Why</th></tr></thead>
+    <thead><tr><th>Wallet</th><th>Own P&amp;L</th><th>Copier exp.</th><th class="hide-m">Win rate (95% CI)</th><th class="hide-m">n / tokens</th><th>Status</th><th class="hide-m">Why</th></tr></thead>
     <tbody id="rows"><tr><td colspan="7">Loading…</td></tr></tbody>
   </table></div>
 </main>
@@ -87,10 +87,10 @@
     var rows = d.wallets || [];
     document.getElementById('rows').innerHTML = rows.map(function(w){
       return '<tr'+(w.addr===sel?' class="sel"':'')+'><td><a href="/cockpit/wallet/'+encodeURIComponent(w.addr)+'">'+esc(w.label)+'</a></td>'
-        + '<td class="hide-m">'+pct(w.own_pnl_median)+'</td>'
+        + '<td>'+pct(w.own_pnl_median)+'</td>'
         + '<td><b>'+pct(w.copier_exp)+'</b></td>'
         + '<td class="hide-m mono">'+(w.copier_wr==null?'n/a':Math.round(w.copier_wr*100)+'%')+(w.copier_wr_wilson?' <span style="color:var(--text-3)">('+Math.round(w.copier_wr_wilson[0]*100)+'–'+Math.round(w.copier_wr_wilson[1]*100)+')</span>':'')+'</td>'
-        + '<td class="mono">'+esc(w.n)+' / '+esc(w.unique_tokens)+'</td>'
+        + '<td class="mono hide-m">'+esc(w.n)+' / '+esc(w.unique_tokens)+'</td>'
         + '<td>'+status(w)+'</td><td class="why hide-m">'+esc(why(w))+'</td></tr>';
     }).join('') || '<tr><td colspan="7">No data</td></tr>';
     if (sel){
