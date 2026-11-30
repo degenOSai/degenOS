@@ -1,0 +1,33 @@
+/* degenOS HUD chrome: the mono system footer (DESIGN.md proposal 1) and the cockpit's mobile bottom tab
+   bar (proposal 6). Shared by degenos.ai and the cockpit; it reads each page's own theme tokens and
+   falls back to the dark HUD values. Amber is the only accent; green only means live. */
+.sysfoot{border-top:1px solid var(--line,#646B78);background:var(--bg2,var(--panel,#0D0F13));color:var(--muted,#A2A9B4);
+  font:400 11px/1.4 var(--mono,'Geist Mono',ui-monospace,monospace);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.sysfoot .sf-line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;max-width:1480px;margin:0 auto;padding:10px 16px;min-height:40px}
+.sysfoot .sf-k{text-transform:uppercase;letter-spacing:.08em;color:var(--muted,#A2A9B4)}
+.sysfoot .sf-v{color:var(--ink,#E6E6E6)}
+.sysfoot .sf-v.sf-na{color:var(--muted,#A2A9B4)}
+.sysfoot .sf-v.sf-live{color:var(--ink,#E6E6E6)}
+.sysfoot .sf-v.sf-stale{color:var(--amber-text,#FFB000)}
+.sysfoot .sf-sep{color:var(--line,#646B78)}
+.sysfoot .sf-item{white-space:nowrap}
+.sysfoot .sf-dot{width:7px;height:7px;border-radius:50%;flex:none;background:transparent;border:1px dashed var(--none,#A2A9B4)}
+.sysfoot .sf-dot[data-state="live"]{background:var(--pass,var(--green,#3DDC84));border:0}
+.sysfoot .sf-dot[data-state="stale"]{background:var(--amber,#FFB000);border:0}
+@media (max-width:760px){.sysfoot .sf-line{padding:10px 12px;gap:4px 8px}}
+
+/* ---- cockpit bottom tab bar: phones only; desktop keeps its top tabs ---- */
+.btabs{display:none}
+@media (max-width:760px){
+  .btabs{display:grid;grid-template-columns:repeat(4,1fr);position:fixed;left:0;right:0;bottom:0;z-index:60;
+    background:var(--bg2,var(--panel,#0D0F13));border-top:1px solid var(--line,#646B78);
+    padding:0 env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+  .btabs a,.btabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:56px;min-width:44px;
+    padding:6px 2px 7px;background:none;border:0;border-top:2px solid transparent;margin-top:-1px;cursor:pointer;text-decoration:none;
+    color:var(--muted,#A2A9B4);font:500 12px/1 var(--sans,'Geist',system-ui,sans-serif);letter-spacing:.01em}
+  .btabs svg{width:20px;height:20px;flex:none}
+  .btabs [aria-current="page"]{color:var(--ink,#E6E6E6);border-top-color:var(--amber,#FFB000)}
+  .btabs [aria-current="page"] svg{color:var(--amber-text,#FFB000)}
+  .btabs a:focus-visible,.btabs button:focus-visible{outline:2px solid var(--focus,#FFB000);outline-offset:-3px}
+  body.has-btabs{padding-bottom:calc(58px + env(safe-area-inset-bottom,0px))}
+}

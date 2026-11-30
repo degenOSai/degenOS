@@ -1,0 +1,440 @@
+/* degenOS Trading Terminal Skin — Direction A
+   Self-hosted Geist Sans (labels/copy) + Geist Mono tabular-nums (numbers/chips/prices).
+   Near-black #0B0D10 / #101318, 1px borders >=3:1, 8px radius, hover highlight.
+   Amber (#FFB000) ONLY for active tab, one primary button, and stale labels.
+   Green/Red ONLY for real price direction / buy vs sell.
+   LP adds = BLUE (#3B82F6); LP removals = RED-ORANGE (#FF6B3D, distinct from amber). */
+
+@font-face{font-family:'Geist';src:url(/cockpit/static/vendor/geist-sans-1.9.2.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Geist Mono';src:url(/cockpit/static/vendor/geist-mono-1.9.2.woff2) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+
+:root{
+  --bg:#0B0D10;
+  --panel:#101318;
+  --panel-2:#151921;
+  --panel-hover:#1A202B;
+  --border:#586374;
+  --rule:#222936;
+  --text:#F1F5F9;
+  --text-2:#A3B1C6;
+  --text-3:#7A889E;
+  --amber:#FFB000;
+  --amber-bg:rgba(255,176,0,0.14);
+  --green:#3DDC84;
+  --green-bg:rgba(61,220,132,0.14);
+  --red:#FF6B5E;
+  --red-bg:rgba(255,107,94,0.15);
+  --lp-add:#3B82F6;
+  --lp-add-bg:rgba(59,130,246,0.16);
+  --lp-rem:#FF6B3D;
+  --lp-rem-bg:rgba(255,107,61,0.18);
+  --cyan:#38BDF8;
+  --cyan-bg:rgba(56,189,248,0.14);
+  --violet:#A78BFA;
+  --violet-bg:rgba(167,139,250,0.14);
+  --orange:#FB923C;
+  --orange-bg:rgba(251,146,60,0.15);
+  --rose:#F472B6;
+  --rose-bg:rgba(244,114,182,0.14);
+  --grey-chip:rgba(148,163,184,0.12);
+  --sans:'Geist',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --mono:'Geist Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --chart-label:var(--mono);
+  color-scheme:dark;
+}
+
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{
+  max-width:100%;
+  overflow-x:hidden;
+  background:var(--bg);
+  color:var(--text);
+  font-family:var(--sans);
+  font-size:13px;
+  line-height:1.35;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
+[hidden]{display:none!important}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+
+/* Top ticker tape */
+.dos-tape{
+  display:flex;align-items:center;gap:16px;padding:6px 14px;
+  background:#07090C;border-bottom:1px solid var(--border);
+  overflow:hidden;white-space:nowrap;font-size:11px;min-height:28px;
+}
+.dos-tape-status{display:inline-flex;align-items:center;gap:6px;flex:none;color:var(--text-3)}
+.dos-tape-dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);display:inline-block}
+.dos-tape-dot.live{background:var(--green)}
+.dos-tape-dot.stale{background:var(--amber)}
+.dos-tape-track{display:flex;align-items:center;gap:18px;overflow:hidden;min-width:0}
+.dos-tape-item{display:inline-flex;align-items:center;gap:6px;cursor:pointer;flex:none}
+.dos-tape-item:hover .dos-tape-sym{color:var(--amber)}
+.dos-tape-sym{font-weight:600;color:var(--text)}
+.dos-tape-px{color:var(--text-2)}
+.dos-tape-up{color:var(--green)}
+.dos-tape-dn{color:var(--red)}
+.dos-tape-na{color:var(--text-3)}
+
+/* Topbar */
+.dos-top{
+  position:sticky;top:0;z-index:40;
+  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);
+  min-height:52px;
+}
+.dos-brand-grp{display:flex;align-items:center;gap:16px;min-width:0}
+.dos-top .brand{display:inline-flex;align-items:center;gap:8px;font-size:16px;font-weight:700;letter-spacing:-0.02em;color:var(--text);white-space:nowrap;flex:none}
+.dos-top .brand .mark{color:var(--amber);font:600 11px/1 var(--mono);padding:4px 5px;border:1px solid var(--amber);border-radius:4px}
+.dos-nav{display:flex;align-items:center;gap:4px}
+.dos-nav a{
+  padding:6px 11px;border-radius:6px;font-size:13px;font-weight:500;
+  color:var(--text-2);border:1px solid transparent;min-height:34px;display:inline-flex;align-items:center;
+}
+.dos-nav a:hover{color:var(--text);background:var(--panel-hover)}
+.dos-nav a.on{color:var(--amber);background:var(--amber-bg);border-color:rgba(255,176,0,0.45)}
+.dos-top-right{display:flex;align-items:center;gap:10px;min-width:0}
+.dos-search{
+  display:flex;align-items:center;gap:8px;width:270px;
+  padding:0 10px;height:34px;background:var(--bg);border:1px solid var(--border);border-radius:6px;
+}
+.dos-search input{width:100%;background:transparent;border:0;outline:none;color:var(--text);font-size:12px;min-width:0}
+.dos-search input::placeholder{color:var(--text-3)}
+.dos-kbd{padding:1px 5px;border:1px solid #3B4454;border-radius:4px;font-size:10px;color:var(--text-3);flex:none}
+.dos-quotes-badge{
+  padding:5px 10px;border-radius:6px;border:1px dashed var(--border);
+  color:var(--text-2);font-size:11px;white-space:nowrap;flex:none;
+}
+
+/* Panels & pills */
+.panel{background:var(--panel);border:1px solid var(--border);border-radius:8px}
+.panel-dashed{background:rgba(16,19,24,0.7);border:1px dashed var(--border);border-radius:8px}
+.pill{
+  display:inline-flex;align-items:center;gap:4px;padding:2px 7px;
+  border-radius:5px;font-size:11px;font-weight:600;white-space:nowrap;line-height:1.3;
+}
+.pill-green{color:var(--green);background:var(--green-bg)}
+.pill-red{color:var(--red);background:var(--red-bg)}
+.pill-amber{color:var(--amber);background:var(--amber-bg)}
+.pill-lp-add{color:#93C5FD;background:var(--lp-add-bg);border:1px solid rgba(59,130,246,0.45)}
+.pill-lp-rem{color:#FFB499;background:var(--lp-rem-bg);border:1px solid rgba(255,107,61,0.55)}
+.pill-cyan{color:var(--cyan);background:var(--cyan-bg)}
+.pill-violet{color:var(--violet);background:var(--violet-bg)}
+.pill-orange{color:var(--orange);background:var(--orange-bg)}
+.pill-rose{color:var(--rose);background:var(--rose-bg)}
+.pill-grey{color:var(--text-2);background:var(--grey-chip);border:1px solid #3B4454}
+.pill-incomplete{color:var(--text-2);background:transparent;border:1px dashed var(--border)}
+
+.chip-btn{
+  padding:4px 8px;border-radius:5px;font-size:11px;font-weight:600;
+  color:var(--text-2);background:var(--panel-2);border:1px solid #2E3645;
+  cursor:pointer;white-space:nowrap;min-height:28px;display:inline-flex;align-items:center;gap:4px;
+}
+.chip-btn:hover{color:var(--text);border-color:var(--border)}
+.chip-btn.on{color:var(--amber);background:var(--amber-bg);border-color:rgba(255,176,0,0.55)}
+.chip-btn.lp-on{color:#93C5FD;background:var(--lp-add-bg);border-color:rgba(59,130,246,0.55)}
+.chip-btn:disabled,.chip-btn[aria-disabled="true"]{opacity:0.48;color:var(--text-3);background:var(--panel-2);border-color:#262E3B;cursor:not-allowed;pointer-events:none}
+
+/* 3-Column Desktop Grid */
+.dos-shell{
+  display:grid;
+  grid-template-columns:276px minmax(0,1fr) 326px;
+  gap:8px;
+  padding:8px 10px 24px;
+  max-width:1440px;
+  margin:0 auto;
+  align-items:start;
+}
+.dos-col-left,.dos-col-mid,.dos-col-right{display:flex;flex-direction:column;gap:8px;min-width:0}
+
+/* Left Rail: Token List */
+.dos-rail-hd{padding:9px;border-bottom:1px solid var(--rule);display:flex;flex-direction:column;gap:7px}
+.dos-sort-row{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.dos-filter-row{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.dos-filter-inp{
+  flex:1;min-width:0;height:30px;padding:0 8px;border-radius:5px;
+  background:var(--bg);border:1px solid #333C4B;font-size:11.5px;color:var(--text);outline:none;
+}
+.dos-filter-inp:focus{border-color:var(--amber)}
+.dos-tf-mini{display:flex;gap:3px;font-size:10.5px}
+.dos-tf-mini button{background:transparent;border:0;color:var(--text-3);cursor:pointer;padding:2px 4px;border-radius:4px}
+.dos-tf-mini button.on{color:var(--amber);background:var(--amber-bg);font-weight:600}
+
+.dos-tok-list{max-height:640px;overflow-y:auto}
+.dos-tok-row{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  min-height:44px;padding:5px 9px;border-bottom:1px solid #1E2430;cursor:pointer;
+  transition:background .1s;border-left:2px solid transparent;
+}
+.dos-tok-list .dos-tok-row{
+  display:flex;flex-direction:column;align-items:stretch;gap:3px;
+}
+.dos-tok-top{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;width:100%}
+.dos-tok-row:hover{background:var(--panel-hover)}
+.dos-tok-row.on{background:rgba(255,176,0,0.08);border-left-color:var(--amber)}
+.dos-tok-l{display:flex;align-items:center;gap:7px;min-width:0;flex:1}
+.dos-star{background:transparent;border:0;cursor:pointer;font-size:12px;color:var(--text-3);padding:2px;line-height:1;flex:none}
+.dos-star.on{color:var(--amber)}
+.dos-av{
+  width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;
+  font-weight:700;font-size:10.5px;flex:none;border:1px solid rgba(255,255,255,0.18);overflow:hidden;
+  background:#1E293B;color:#F1F5F9;
+}
+.dos-av{position:relative}.dos-av img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.dos-tok-sym{font-weight:600;font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96px}
+.dos-tok-meta{min-width:0;flex:1}
+.dos-tok-sub{font-size:10px;color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.dos-tok-r{text-align:right;flex:none}
+.dos-tok-px{font-size:12px;font-weight:600;color:var(--text)}
+.dos-tok-pills{display:flex;gap:3px;justify-content:flex-end;margin-top:0;flex-shrink:0}
+.dos-tok-pills .pill{font-size:10px;padding:1px 5px;display:inline-flex;align-items:center}
+.dos-pill-tf{font-size:9px;font-weight:600;opacity:0.72;margin-right:3px}
+.dos-rail-ft{
+  padding:7px 9px;background:#0C0F14;border-top:1px solid var(--rule);
+  display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-3);
+}
+.dos-trenches-btn{background:transparent;border:0;color:var(--text-2);cursor:pointer;font-size:11px;font-weight:600}
+.dos-trenches-btn:hover{color:var(--amber)}
+
+/* Center Top: Token Identity & Security Chips */
+.dos-tok-head{padding:10px 12px}
+.dos-tok-head-top{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.dos-tok-id{display:flex;align-items:center;gap:10px;min-width:0}
+.dos-tok-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.dos-tok-title h1{font-size:16px;font-weight:700;letter-spacing:-0.01em}
+.dos-ca-btn{
+  padding:2px 7px;border-radius:4px;background:var(--bg);border:1px solid #3B4454;
+  color:var(--text-2);font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;
+}
+.dos-ca-btn:hover{border-color:var(--amber);color:var(--text)}
+.dos-copy-ico{display:block;flex-shrink:0;width:12px;height:12px}
+.dos-socials{display:inline-flex;align-items:center;gap:6px;font-size:11px;color:var(--cyan)}
+.dos-socials a:hover{text-decoration:underline}
+.dos-dev-line{font-size:11px;color:var(--text-2);margin-top:3px}
+.dos-tok-metrics{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.dos-tok-pxbig{text-align:right}
+.dos-tok-pxbig .px{font-size:17px;font-weight:700}
+.dos-tok-pxbig .chg{font-size:11px}
+.dos-tok-kpis{
+  display:grid;grid-template-columns:repeat(3,auto);gap:10px;
+  font-size:11px;border-left:1px solid #2A3240;padding-left:12px;
+}
+.dos-tok-kpis .k{color:var(--text-3)}
+.dos-tok-kpis .v{font-weight:600}
+.dos-sec-chips{
+  display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:8px;padding-top:8px;border-top:1px solid #1E2430;
+}
+.dos-sec-more{font-size:11px;color:var(--text-3);padding:2px 4px;white-space:nowrap}
+
+/* Chart Panel & Overrides for chart_block.html */
+.dos-chart-wrap{padding:8px 10px;position:relative}
+.dos-chart-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:6px}
+.dos-layer-filters{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
+.dos-chart-stage{position:relative;background:#090B0E;border:1px solid var(--rule);border-radius:6px;overflow:hidden}
+body .dosch{background:#090B0E;border:0;border-radius:6px}
+body .dosch-hd{background:#0D1015;border-bottom:1px solid var(--rule);padding:6px 10px}
+body .dosch-tf{min-height:30px;min-width:34px;border-radius:5px;border-color:#2E3645}
+body .dosch-tf.on{color:var(--amber);border-color:var(--amber);background:var(--amber-bg)}
+body .dosch-toggle{min-height:30px;border-radius:5px;color:var(--amber);border-color:var(--amber);background:var(--amber-bg)}
+body .dosch-toggle:disabled{color:var(--text-3);border-color:#262E3B;background:transparent;opacity:0.65;cursor:default}
+body .dosch-ft{background:#0D1015;border-top:1px solid var(--rule);padding:6px 10px}
+body .dosch-x{min-height:28px;min-width:40px;padding:0 8px}
+
+/* Hover Callout Card over Chart */
+.dos-hover-card{
+  position:absolute;top:48px;right:16px;z-index:18;width:226px;
+  background:rgba(16,19,24,0.96);border:1px solid var(--cyan);border-radius:7px;
+  padding:8px 10px;box-shadow:0 8px 24px rgba(0,0,0,0.7);font-size:11px;
+}
+.dos-hover-card.lp-rem{background:rgba(36,14,10,0.96);border:1.5px solid var(--lp-rem)}
+.dos-hover-card.lp-add{background:rgba(10,22,42,0.96);border:1.5px solid var(--lp-add)}
+.dos-hover-hc-hd{display:flex;justify-content:space-between;align-items:center;gap:6px;margin-bottom:5px}
+.dos-hover-hc-grid{display:grid;grid-template-columns:1fr 1fr;gap:3px 6px;font-size:10.5px}
+.dos-hover-hc-k{color:var(--text-3)}
+.dos-hover-hc-v{text-align:right;font-weight:600}
+
+/* LP Honesty Banner + Callouts Strip */
+.dos-lp-banner{
+  margin-top:6px;padding:5px 9px;border-radius:5px;font-size:11px;
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  background:rgba(148,163,184,0.08);border:1px dashed var(--border);color:var(--text-2);
+}
+.dos-callouts{display:flex;flex-direction:column;gap:4px;margin-top:6px}
+.dos-callout-alert{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:5px 9px;border-radius:5px;background:var(--lp-rem-bg);border:1px solid var(--lp-rem);
+  font-size:11.5px;cursor:pointer;
+}
+.dos-callout-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.dos-callout-item{
+  display:flex;align-items:center;justify-content:space-between;gap:6px;
+  padding:5px 8px;border-radius:5px;background:#131820;border:1px solid #2A3240;
+  font-size:11px;cursor:pointer;text-align:left;width:100%;min-width:0;
+}
+.dos-callout-item:hover{border-color:var(--amber)}
+.dos-callout-item.lp-add{background:rgba(59,130,246,0.10);border-color:rgba(59,130,246,0.45)}
+.dos-callout-item.lp-rem{background:var(--lp-rem-bg);border-color:rgba(255,107,61,0.55)}
+
+/* Buy/Sell & Buyers/Sellers Split Bar */
+.dos-split-bar{
+  padding:8px 11px;display:grid;grid-template-columns:auto 1fr 1fr;gap:14px;align-items:center;
+}
+.dos-bar-lbls{display:flex;justify-content:space-between;font-size:10.5px;margin-bottom:4px;gap:6px}
+.dos-bar-track{height:5px;border-radius:3px;background:#262E3D;overflow:hidden;display:flex}
+.dos-bar-track.has-data{background:var(--red)}
+.dos-bar-buy{background:var(--green);height:100%}
+
+/* Lower Workspace Tabs */
+.dos-tabs-hd{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
+  padding:7px 10px;border-bottom:1px solid var(--rule);background:#0D1015;border-radius:8px 8px 0 0;
+}
+.dos-tabs-row{display:flex;gap:4px;flex-wrap:wrap}
+.dos-tab-btn{
+  padding:4px 9px;border-radius:5px;font-size:11.5px;font-weight:600;cursor:pointer;
+  color:var(--text-2);background:var(--grey-chip);border:1px solid #3B4454;
+}
+.dos-tab-btn.on{color:var(--amber);background:var(--amber-bg);border-color:rgba(255,176,0,0.45)}
+.dos-sm-row{
+  display:grid;grid-template-columns:1.5fr 0.75fr 0.7fr 0.75fr 1fr;
+  align-items:center;gap:8px;padding:7px 11px;border-bottom:1px solid #1E2430;font-size:12px;
+}
+.dos-sm-row:hover{background:var(--panel-hover)}
+.dos-sm-row:last-child{border-bottom:0}
+.dos-holder-bar{height:4px;border-radius:2px;background:#1C222D;overflow:hidden;margin-top:3px}
+.dos-holder-bar > div{height:100%;background:var(--cyan)}
+.dos-empty{padding:16px 12px;color:var(--text-3);font-size:12px;text-align:center}
+
+/* Bottom Grid: Stats + X Caller Feed & Trollbox */
+.dos-bottom-grid{display:grid;grid-template-columns:1.15fr 0.85fr;gap:8px}
+.dos-stat-cards{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.dos-stat-card{padding:9px 10px}
+.dos-stat-card-hd{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--text-2)}
+.dos-stat-card-val{font-size:17px;font-weight:700;margin:4px 0}
+.dos-stat-card-src{font-size:10px;color:var(--text-3)}
+.dos-csv-link{background:transparent;border:0;color:var(--cyan);text-decoration:underline;cursor:pointer;font-size:11px}
+.dos-csv-link:disabled{color:var(--text-3);text-decoration:none;cursor:default}
+
+.dos-feed-box{padding:9px 10px;display:flex;flex-direction:column;justify-content:space-between;gap:8px}
+.dos-post{padding:7px 9px;border-radius:6px;background:#0C0F14;border:1px solid #262E3B}
+.dos-post-hd{display:flex;justify-content:space-between;align-items:center;gap:6px}
+.dos-post-txt{font-size:11.5px;color:var(--text-2);margin-top:4px}
+.dos-trollbox{
+  padding:8px 10px;display:flex;align-items:center;justify-content:space-between;gap:8px;
+  color:var(--text-3);font-size:11px;
+}
+
+/* Trenches 3-column strip */
+.dos-trenches-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:9px}
+.dos-trench-col{background:#0C0F14;border:1px solid #262E3B;border-radius:6px;padding:7px}
+.dos-trench-col h3{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--text-2);margin-bottom:6px}
+
+/* Right Rail: Quote-Only TradePanel + Safety Grade */
+.dos-trade-box{padding:11px}
+.dos-bs-switch{
+  display:grid;grid-template-columns:1fr 1fr;gap:4px;
+  background:var(--bg);padding:3px;border-radius:6px;border:1px solid #2A3240;margin-bottom:10px;
+}
+.dos-bs-btn{
+  padding:7px;border-radius:5px;border:0;background:transparent;color:var(--text-2);
+  font-weight:700;font-size:12px;cursor:pointer;
+}
+.dos-bs-btn.on-buy{background:var(--amber);color:#0B0D10}
+.dos-bs-btn.on-sell{background:var(--red);color:#FFFFFF}
+.dos-amt-box{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:7px 10px;background:var(--bg);border:1px solid var(--border);border-radius:6px;margin-bottom:7px;
+}
+.dos-amt-box input{
+  width:100%;background:transparent;border:0;outline:none;font-size:16px;font-weight:700;color:var(--text);min-width:0;
+}
+.dos-presets{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.dos-preset{
+  padding:6px;border-radius:5px;background:#151A22;border:1px solid #3B4454;
+  font-size:11.5px;font-weight:600;cursor:pointer;text-align:center;
+}
+.dos-preset.on{background:var(--amber-bg);border-color:var(--amber);color:var(--amber)}
+.dos-quote-summary{
+  background:#0B0E13;border:1px solid #2A3240;border-radius:6px;padding:9px;margin-bottom:10px;
+  display:flex;flex-direction:column;gap:5px;font-size:11.5px;
+}
+.dos-quote-row{display:flex;justify-content:space-between;gap:8px}
+.dos-connect-disabled{
+  width:100%;height:40px;border-radius:6px;background:#171B22;border:1px dashed var(--border);
+  display:flex;align-items:center;justify-content:center;color:var(--text-3);font-size:12px;font-weight:600;
+  cursor:not-allowed;
+}
+.dos-grade-panel{padding:11px}
+.dos-grade-hd{display:flex;align-items:center;justify-content:space-between;padding-bottom:8px;border-bottom:1px solid var(--rule);margin-bottom:8px}
+.dos-grade-list{display:flex;flex-direction:column;gap:7px;font-size:11.5px}
+.dos-grade-item{display:flex;justify-content:space-between;align-items:center;gap:8px}
+
+/* Mobile 390px Bar + Bottom Sheet */
+.dos-mobile-tabs{display:none}
+.dos-sticky-buybar{display:none}
+.dos-sheet-backdrop{display:none;position:fixed;inset:0;background:rgba(5,7,10,0.72);z-index:80}
+.dos-sheet{
+  display:none;position:fixed;left:0;right:0;bottom:0;z-index:90;
+  background:var(--panel);border-top:1px solid var(--border);border-radius:14px 14px 0 0;
+  padding:12px 14px 20px;box-shadow:0 -12px 32px rgba(0,0,0,0.8);
+}
+.dos-sheet-backdrop.open,.dos-sheet.open{display:block}
+.dos-sheet-grab{width:36px;height:4px;background:#4B5563;border-radius:2px;margin:0 auto 10px}
+
+/* Responsive breakpoint <= 980px / <= 760px (390px target) */
+@media (max-width:1080px){
+  .dos-shell{display:flex;flex-direction:column;gap:8px;padding:8px 8px 84px}
+  .dos-col-mid,.dos-bottom-grid{display:contents}
+  .dos-tok-head{order:1}
+  .dos-chart-wrap{order:2;align-self:stretch;min-width:0;max-width:100%;box-sizing:border-box}
+  .dos-mobile-tabs{display:flex;gap:4px;overflow-x:auto;padding-bottom:2px;order:3}
+  .dos-col-left,.dos-col-right,#dosLowerTabs,#dosStatsCol,#dosFeedCol{order:4}
+  .dos-split-bar{order:5}
+  .dos-col-left,.dos-col-right{display:none}
+  .dos-col-left.mob-open{display:flex;max-height:280px}
+  .dos-col-right.mob-open{display:flex}
+  .dos-split-bar{grid-template-columns:1fr}
+  .dos-callout-grid{grid-template-columns:minmax(0,1fr)}
+  .dos-trenches-grid{grid-template-columns:1fr}
+  .dos-sm-row{grid-template-columns:1.3fr auto 1fr;font-size:11px}
+  .dos-sm-hide-mob{display:none}
+  .dos-sticky-buybar{
+    position:fixed;bottom:0;left:0;right:0;z-index:70;
+    background:#0F1319;border-top:1px solid var(--border);
+    padding:8px 10px;display:flex;align-items:center;gap:8px;
+  }
+  .dos-sticky-buybar .btn-buy{
+    padding:9px 15px;border-radius:6px;background:var(--amber);color:#0B0D10;border:0;font-weight:700;font-size:12px;cursor:pointer;min-height:40px;
+  }
+  .dos-sticky-buybar .btn-sell{
+    padding:9px 15px;border-radius:6px;background:#181D26;color:var(--text);border:1px solid var(--border);font-weight:600;font-size:12px;cursor:pointer;min-height:40px;
+  }
+}
+
+@media (max-width:560px){
+  .dos-tape{gap:10px;padding:5px 10px;font-size:10.5px}
+  .dos-top{padding:8px 10px;gap:6px}
+  .dos-brand-grp{gap:8px}
+  .dos-top .brand{font-size:15px}
+  .dos-top .brand .mark{display:none}
+  .dos-nav a{padding:4px 7px;font-size:11px;min-height:30px}
+  .dos-search{width:84px;padding:0 8px;height:30px}.dos-search input{text-align:center}
+  .dos-kbd,.dos-quotes-badge{display:none}
+  .dos-tok-head{padding:8px 10px}
+  .dos-sec-chips{gap:4px;margin-top:6px;padding-top:6px}
+  .dos-tok-kpis{display:none}
+  .dos-hover-card{width:184px;right:8px;top:42px}
+}
+
+@media (max-width:560px){.dos-dev-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* ---- public extract: data-mode banner (fixture / free public data). Never green: green means live. ---- */
+.dos-demo-banner{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:center;padding:6px 12px;
+  font:600 11px/1.35 var(--mono,'Geist Mono',ui-monospace,monospace);letter-spacing:.04em;color:#FFB000;
+  background:rgba(255,176,0,.08);border-bottom:1px solid rgba(255,176,0,.35);text-align:center}
+.dos-demo-banner[hidden]{display:none}
+/* fixture candles are synthetic: the chart's "real candles" dot turns amber, not green */
+body.dos-fixture .dosch-ttl .dot.real{background:#E5B24A}
