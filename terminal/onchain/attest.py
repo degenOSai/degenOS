@@ -13,6 +13,7 @@ import json
 import os
 import sys
 import time
+import urllib.error
 import urllib.parse
 import urllib.request
 
@@ -43,7 +44,12 @@ def rpc(url, method, params):
                 raise RuntimeError("%s: %s" % (method, out["error"].get("message")))
             return out["result"]
         except urllib.error.HTTPError as e:
-            if e.code == 429 and attempt < 4:
+            if e.code in (429, 502, 503) and attempt < 4:
+                time.sleep(2 + attempt * 2)
+                continue
+            raise
+        except (urllib.error.URLError, ConnectionError, TimeoutError):
+            if attempt < 4 and method != "sendTransaction":   # never blind-resend a transaction
                 time.sleep(2 + attempt * 2)
                 continue
             raise
