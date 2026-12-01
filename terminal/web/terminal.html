@@ -13,6 +13,7 @@
 <link rel="stylesheet" href="/cockpit/static/terminal-skin.css">
 <script src="/cockpit/static/hud-chrome.js" defer></script>
 <script src="/cockpit/static/terminal-components.js" defer></script>
+<script src="/cockpit/static/wallet-devnet.js" defer></script>
 </head>
 <body>
 <div class="dos-demo-banner" id="dosDemoBanner" hidden></div>
@@ -33,6 +34,9 @@
       <input id="dosTopSearch" type="search" placeholder="Search token, CA, or @wallet...">
       <span class="dos-kbd mono">/</span>
     </label>
+    <div id="dosWalletSlot" class="dos-wallet-slot">
+      <button type="button" class="dos-wallet-btn" id="dosWalletConnect">Connect wallet</button>
+    </div>
     <span class="dos-quotes-badge">Quotes only</span>
   </div>
 </header>
@@ -711,6 +715,8 @@
 (function(){
   'use strict';
   var q=new URLSearchParams(location.search);var initialMint=q.get('mint')||'';
+  var viewerQ = q.get('viewer') || '';
+  var viewerOk = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(viewerQ);
   var state = {
     mint: initialMint,
     tokens: [],
@@ -721,13 +727,15 @@
     query: '',
     lowerTab: (location.hash === '#feed') ? 'smart' : 'smart',
     mobTab: 'tokens',
-    lane: 'tokens',
-    mktTab: 'perps',
+    lane: q.get('lane') === 'markets' ? 'markets' : 'tokens',
+    mktTab: q.get('tab') === 'events' ? 'events' : 'perps',
     mktKind: 'perp',
     mktId: '',
     perps: null,
     events: null,
-    preview: null
+    preview: null,
+    viewer: viewerOk ? viewerQ : '',
+    viewerFromUrl: viewerOk ? viewerQ : ''
   };
 
   var chartCtrl = null;
@@ -737,6 +745,26 @@
   function boot(){
     var C = window.DOSComponents;
     if (!C) return;
+
+    window.addEventListener('dos-wallet-change', function (ev) {
+      var d = ev.detail || {};
+      if (d.connected && d.address && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(d.address)) state.viewer = d.address;
+      else if (!d.connected && (!d.previous || state.viewer === d.previous)) state.viewer = state.viewerFromUrl || '';
+      if (state.lane === 'markets') renderList();
+    });
+    window.addEventListener('dos-wallet-events', function (ev) {
+      ev.preventDefault();
+      var addr = ev.detail && ev.detail.address;
+      if (addr && /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(addr)) state.viewer = addr;
+      state.lane = 'markets';
+      state.mktTab = 'events';
+      state.mobTab = 'tokens';
+      Array.prototype.forEach.call(document.querySelectorAll('[data-mtab]'), function (x) {
+        x.classList.toggle('on', x.getAttribute('data-mtab') === 'tokens');
+      });
+      applyMobileVisibility();
+      renderList();
+    });
 
     var tapeEl = document.getElementById('dosTape');
     var leftEl = document.getElementById('dosColLeft');
@@ -815,7 +843,7 @@
       if (state.lane === 'markets'){
         C.renderMarketsLane(leftEl, {
           tab: state.mktTab, query: state.query, selectedId: state.mktId,
-          perps: state.perps, events: state.events
+          perps: state.perps, events: state.events, viewer: state.viewer
         }, {
           onLane: function(lane){
             state.lane = lane;

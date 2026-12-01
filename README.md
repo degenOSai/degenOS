@@ -6,7 +6,7 @@
 
 ![The degenOS terminal on Jupiter (JUP), showing the chart, a quote-only trade panel, and the Safety Grade](docs/terminal.png)
 
-degenOS is a read-only, Solana-first trading terminal. It grades tokens and wallets. You read the grade and the quote; you trade in your own wallet. degenOS never holds funds, never connects a wallet, and never places a trade.
+degenOS is a read-only, Solana-first trading terminal. It grades tokens and wallets. You read the grade and the quote; you trade in your own wallet. degenOS never holds funds and never places a trade. The public extract can connect a Solana wallet on devnet to show an address and a balance. It does not sign or send a transaction.
 
 The product is at [degenos.ai](https://degenos.ai).
 
@@ -15,7 +15,7 @@ The product is at [degenos.ai](https://degenos.ai).
 - **Terminal** — a public, read-only cockpit for a token. Open it with [Try the terminal](https://cockpit.degenos.ai/terminal). It shows a chart, a Safety Grade, a quote-only trade panel, and wallet grades.
 - **Chart** — candlesticks, with a price line when candles are unavailable. Candle data comes from GeckoTerminal and CoinGecko.
 - **Safety Grade** — mint and freeze authority, top-10 holder concentration, and LP history, when those checks have been recorded. A mint that has not been graded is shown as incomplete, not as a pass.
-- **Quote-only trade panel** — pick a size and side to see a quote. Wallet connect and trade execution are off.
+- **Quote-only trade panel** — pick a size and side to see a quote. Trade execution is off. A devnet wallet can connect for an address, a SOL balance, and an ownership proof. It cannot sign a trade.
 - **Wallet grader** — grades a wallet on what a copier could have received after a delay, net of a modeled 0.75% platform fee per side plus 0.0035 SOL, and a measured (or fallback) round-trip cost. Coverage gates fail closed when the sample or the measured-cost share is too thin.
 - **Callers board** — public caller receipts, so you can inspect the record behind a call.
 
@@ -55,7 +55,7 @@ window (1–8 Dec 2026), are listed separately in [HACKATHON.md](HACKATHON.md).
 
 ## Not financial advice
 
-degenOS is a read-only terminal. It does not execute trades, hold assets, or connect a wallet. Grades and quotes are information, not advice. Trading new tokens is high risk; you can lose everything you put in.
+degenOS is a read-only terminal. It does not execute trades or hold assets. A devnet wallet connection shows an address and a balance; it does not send a transaction. Grades and quotes are information, not advice. Trading new tokens is high risk; you can lose everything you put in.
 
 ## License
 

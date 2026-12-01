@@ -1,6 +1,6 @@
 /* degenOS Trading Terminal Shared Components (Direction A)
-   Strict honesty: zero invented data, zero wallet signing/execution, zero inline on*= handlers.
-   Non-custodial execution adapter is intentionally disabled until trading is enabled. */
+   Strict honesty: zero invented data, zero inline on*= handlers.
+   Trade execution stays off. Devnet wallet connect lives in wallet-devnet.js. */
 (function(){
   'use strict';
 
@@ -521,6 +521,13 @@
         return hay.indexOf(q) !== -1;
       });
     }
+    function shortAddr(addr){
+      addr = String(addr || '');
+      return addr.length >= 8 ? addr.slice(0, 4) + '…' + addr.slice(-4) : (addr || 'n/a');
+    }
+    var viewerLine = (tab === 'events' && state.viewer)
+      ? '<div class="dos-mkt-viewer mono" title="'+esc(state.viewer)+'">Viewer '+esc(shortAddr(state.viewer))+' · devnet pm-AMM read</div>'
+      : '';
     var note = 'n/a';
     if (book && book.ok !== false && book.feed !== 'down'){
       if (tab === 'perps'){
@@ -561,6 +568,7 @@
       + '<button type="button" class="chip-btn'+(tab==='events'?' on':'')+'" data-mtabk="events" role="tab">Events</button>'
       + '</div>'
       + '<div class="dos-mkt-note">'+feedDot(book)+'<span>'+esc(note)+'</span><span class="mono">'+esc(ageLabel(book))+'</span></div>'
+      + viewerLine
       + '<input class="dos-filter-inp" id="dosMktSearch" type="search" placeholder="Filter markets..." value="'+esc(state.query || '')+'">'
       + '</div>'
       + '<div class="dos-mkt-list">'+body+'</div>'
@@ -1177,7 +1185,7 @@
           }).join('')
         + (p.ok === false ? '<div style="color:var(--text-3);font-size:10.5px">n/a</div>' : '')
         + '</div>'
-        + '<button type="button" class="dos-connect-disabled" disabled aria-disabled="true" title="Execution is disabled in this build: quotes only, no wallet, no transactions">Trading disabled · quotes only</button>';
+        + '<button type="button" class="dos-connect-disabled" disabled aria-disabled="true" title="Execution is disabled in this build: quotes only, no transactions">Trading disabled · quotes only</button>';
     }
     var SOL_PRICE_FALLBACK = 180;
     var quoteTimer = null;
@@ -1251,7 +1259,7 @@
         + '<div class="dos-quote-row"><span style="color:var(--text-3)">Route fee</span><span class="mono">'+esc(fee)+'</span></div>'
         + (state.liqBlocked ? '<div style="color:var(--text-3);font-size:10.5px">'+esc(state.liqBlocked.detail)+'</div>' : state.error ? '<div style="color:var(--text-3);font-size:10.5px">'+esc(state.error)+'</div>' : '')
         + '</div>'
-        + '<button type="button" class="dos-connect-disabled" disabled aria-disabled="true" title="Execution is disabled in this build: quotes only, no wallet, no transactions">Trading disabled · quotes only</button>';
+        + '<button type="button" class="dos-connect-disabled" disabled aria-disabled="true" title="Execution is disabled in this build: quotes only, no transactions">Trading disabled · quotes only</button>';
     }
 
     function wireTradeBox(root){

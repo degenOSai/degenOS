@@ -4,17 +4,19 @@
 Serves the read-only terminal UI and the small JSON API it reads, in one of two modes:
 
   DEGENOS_MODE=fixture (default)  Offline. Synthetic tokens, a synthetic wallet tape, and the real
-                                  copier grader run over that tape. No network calls at all, unless
+                                  copier grader run over that tape. No network calls at startup, unless
                                   DEGENOS_DEVNET_VERIFY=1 (read-only devnet check of the grade attestations).
+                                  A connected wallet may then ask for one devnet getBalance read.
   DEGENOS_MODE=free               Token list, pool stats and candles from GeckoTerminal's free public
                                   API, mint/freeze authority from a public Solana RPC, and quote previews
                                   from a keyless public quote endpoint. No API keys. Wallet grades stay
                                   on the fixture tape (the live product's tape is private).
 
-There is no trading in this build: the quote endpoint only previews a route, nothing is signed or
-sent, there is no wallet connection, and the browser-side execution adapter is hard-wired off.
-Perps and event markets are read the same way: the server polls, caches, and the quote route
-only echoes a mark or a YES/NO price. It never calls an order or transaction endpoint.
+There is no trading in this build: the quote endpoint only previews a route, and the browser-side
+execution adapter is hard-wired off. A Wallet Standard session can connect on devnet, read a SOL
+balance, and sign an ownership message. It cannot sign or send a trade. Perps and event markets
+are read the same way: the server polls, caches, and the quote route only echoes a mark or a
+YES/NO price. It never calls an order or transaction endpoint.
 
 Each fixture wallet's grade is also attested on Solana DEVNET by a small program (terminal/onchain). The
 server only serves the cached signatures and, when DEGENOS_DEVNET_VERIFY=1, reads the accounts back from the
@@ -507,6 +509,7 @@ class App:
     def status(self):
         base = {"model": MODEL, "build": BUILD or None, "server_ts": int(time.time()), "mode": self.mode,
                 "trading": False, "execution_adapter": "disabled", "markets": "quote-only",
+                "wallet_cluster": "devnet",
                 "onchain": "devnet" if self.fx.devnet.doc else None}
         if self.mode == "fixture":
             base.update(feed="fixture", age_s=int(time.time() - self.fx.graded_at), last_graded=self.fx.graded_at,
@@ -625,6 +628,13 @@ def make_handler(app):
                 if app.mode == "fixture":
                     return self._send(200, app.fx.quote(mint, side, q.get("size_usd"), q.get("pct")))
                 return self._send(200, app.free.quote(mint, side, q.get("size_sol"), q.get("pct")))
+            if p == "/cockpit/api/devnet/balance":
+                # Cluster is fixed inside sol_balance. Query flags cannot retarget it.
+                try:
+                    return self._send(200, DEVNET.sol_balance(q.get("address") or ""))
+                except ValueError:
+                    return self._send(400, {"ok": False, "cluster": "devnet", "error": "bad address",
+                                            "lamports": None, "sol": None, "quote_only": True, "trading": False})
             if p == "/cockpit/api/onchain":
                 return self._send(200, app.fx.devnet.summary(check=True))
             if p == "/cockpit/api/grades":
