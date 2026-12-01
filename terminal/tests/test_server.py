@@ -96,6 +96,34 @@ class FixtureServer(unittest.TestCase):
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(cm.exception.code, 405)
 
+    def test_markets_lane_is_fixture_and_quote_only(self):
+        st = self.j("/cockpit/api/status")
+        self.assertEqual(st["markets"], "quote-only")
+        self.assertFalse(st["trading"])
+        self.assertEqual(st["execution_adapter"], "disabled")
+        perps = self.j("/cockpit/api/markets/perps")
+        events = self.j("/cockpit/api/markets/events")
+        self.assertEqual(perps["feed"], "fixture")
+        self.assertEqual(perps["venue"], "Velocity")
+        self.assertGreaterEqual(len(perps["markets"]), 5)
+        self.assertEqual(events["feed"], "fixture")
+        self.assertGreaterEqual(len(events["markets"]), 1)
+        self.assertTrue(all(m["quote_only"] for m in perps["markets"] + events["markets"]))
+        self.assertNotIn("live", json.dumps(perps).lower())
+        self.assertNotIn("live", json.dumps(events).lower())
+        q = self.j("/cockpit/api/markets/quote?kind=perp&id=SOL-PERP")
+        self.assertTrue(q["ok"] and q["quote_only"])
+        self.assertEqual(q["mark"], 100.0)
+        for k in ("swapTransaction", "transaction", "serializedTx", "signature", "secretKey"):
+            self.assertNotIn(k, q)
+        missing = self.j("/cockpit/api/markets/quote?kind=event&id=missing")
+        self.assertFalse(missing["ok"])
+        self.assertEqual(missing["error"], "n/a")
+        mint = self.j("/cockpit/api/genesis")["tokens"][0]["mint"]
+        detail = self.j("/cockpit/api/terminal/token/%s" % mint)
+        self.assertIn("perp", detail)
+        self.assertIsNone(detail["perp"])
+
     def test_static_path_traversal_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(self.base + "/cockpit/static/..%2f..%2fserver.py", timeout=5)

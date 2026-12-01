@@ -52,8 +52,8 @@ Then open:
 
 | Mode | Start with | Token list, prices, candles | Wallet grades | Network |
 | --- | --- | --- | --- | --- |
-| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start | Real grader over the synthetic tape | None (optional read-only devnet check, see below) |
-| `free` | `DEGENOS_MODE=free ./terminal/run_preview.sh` | GeckoTerminal public API (trending Solana pools, OHLCV); mint/freeze authority from a public Solana RPC; buy-side quote previews from a keyless public quote API | Fixture tape only (the live tape is private) | Free, keyless public endpoints |
+| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start. Perps and event markets are synthetic too. | Real grader over the synthetic tape | None (optional read-only devnet check, see below) |
+| `free` | `DEGENOS_MODE=free ./terminal/run_preview.sh` | GeckoTerminal public API (trending Solana pools, OHLCV); mint/freeze authority from a public Solana RPC; buy-side quote previews from a keyless public quote API. Perps from Velocity's keyless market stats (mark, oracle, funding, open interest); if that host is down, a keyless perps `market-stats` read supplies mark and volume only. Event markets are a read-only devnet account read. | Fixture tape only (the live tape is private) | Free, keyless public endpoints |
 
 Every page says which mode it is in. In fixture mode the banner reads "DEMO · FIXTURE DATA", the ticker says
 "Fixture prices", the status footer says "Fixture data", and the chart's status dot is amber, never green. Green is
@@ -117,15 +117,17 @@ Unchanged attestations are skipped, so re-running is cheap. Deploying the progra
     ├── /cockpit/api/genesis, /terminal/ticker, /terminal/token/<mint>   token list + token detail
     ├── /cockpit/api/chart/<mint>[?tf&agg&limit], /chart/<mint>/markers   candles + tracked-wallet fills
     ├── /cockpit/api/trade/quote                                          quote preview (never a transaction)
+    ├── /cockpit/api/markets/perps, /markets/events, /markets/quote       perps + event markets (preview only)
     ├── /cockpit/api/grades, /cockpit/api/wallet/<addr>                   copier grades + devnet tx per grade
     ├── /cockpit/api/onchain                                              devnet program, cached signatures, read-back
     └── /cockpit/api/status                                               mode, feed state, model
           │
           ├── fixture mode: extract/fixtures.py ──► grader/copier_expectancy.py (run once at start)
-          └── free mode:    GeckoTerminal · public Solana RPC · keyless quote API (cached 20–600 s, fail closed)
+          └── free mode:    GeckoTerminal · public Solana RPC · keyless quote API
+                            · Velocity market stats · devnet pm-AMM reads (cached, fail closed)
 ```
 
-The API paths match the live product, so the front end is the same code in both places.
+The original API paths match the live product, so the front end is the same code in both places. The markets routes were added in the hackathon window and exist in this extract.
 
 ## Safety and honesty rules this code keeps
 
@@ -145,6 +147,9 @@ The API paths match the live product, so the front end is the same code in both 
 Already in the private product before this extract: the terminal front end (`web/terminal.html`, `web/static/*`),
 the copier-expectancy grader v2 and its tests. Written for the extract: `server.py`, `extract/*`, `onchain/*`, `web/grades.html`,
 the data-mode banner and fixture labels, the server tests, and this README.
+
+The markets lane (`extract/markets.py`, the `/cockpit/api/markets/*` routes, and the rail that reads them) was added
+after this extract, inside the 1–8 Dec 2026 hackathon window. [HACKATHON.md](../HACKATHON.md) keeps the two apart.
 
 ## Third-party code and data
 

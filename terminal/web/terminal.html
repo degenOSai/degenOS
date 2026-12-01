@@ -720,7 +720,14 @@
     splitTf: 'h24',
     query: '',
     lowerTab: (location.hash === '#feed') ? 'smart' : 'smart',
-    mobTab: 'tokens'
+    mobTab: 'tokens',
+    lane: 'tokens',
+    mktTab: 'perps',
+    mktKind: 'perp',
+    mktId: '',
+    perps: null,
+    events: null,
+    preview: null
   };
 
   var chartCtrl = null;
@@ -798,15 +805,62 @@
       });
     }
 
+    function paintPerpStrip(){
+      var card = (state.detail && state.detail.card) || {};
+      var strip = C.perpStripFor(card.symbol, state.perps, state.detail && state.detail.perp);
+      C.renderPerpStrip(document.getElementById('dosPerpStrip'), strip);
+    }
+
     function renderList(){
+      if (state.lane === 'markets'){
+        C.renderMarketsLane(leftEl, {
+          tab: state.mktTab, query: state.query, selectedId: state.mktId,
+          perps: state.perps, events: state.events
+        }, {
+          onLane: function(lane){
+            state.lane = lane;
+            if (lane === 'tokens'){
+              state.mktId = '';
+              state.preview = null;
+              if (tradeCtrl) tradeCtrl.showMarket(null);
+            }
+            renderList();
+          },
+          onTab: function(tab){ state.mktTab = tab; renderList(); },
+          onFilter: function(q){ state.query = q; renderList(); },
+          onSelect: selectMarket
+        });
+        return;
+      }
       C.renderTokenList(leftEl, state.tokens, {sort:state.sort, tf:state.railTf, query:state.query, mint:state.mint}, {
         onFilter: function(q){ state.query = q; renderList(); },
         onSort: function(s){ state.sort = s; renderList(); },
         onTf: function(tf){ state.railTf = tf; renderList(); },
         onRefresh: renderList,
         onSelect: selectMint,
+        onLane: function(lane){ state.lane = lane; renderList(); },
         onTrenches: function(){ state.lowerTab = 'trenches'; state.mobTab = 'smart'; renderLower(); applyMobileVisibility(); }
       });
+    }
+
+    function selectMarket(kind, id, quiet){
+      if (!id) return;
+      state.lane = 'markets';
+      state.mktKind = kind || 'perp';
+      state.mktId = id;
+      if (!quiet) renderList();
+      fetch('/cockpit/api/markets/quote?kind=' + encodeURIComponent(state.mktKind) + '&id=' + encodeURIComponent(id), {cache: 'no-store'})
+        .then(function(r){ return r.json(); })
+        .then(function(d){
+          if (state.mktId !== id) return;
+          state.preview = d || {ok: false, error: 'n/a', kind: state.mktKind, id: id};
+          if (tradeCtrl) tradeCtrl.showMarket(state.preview);
+        })
+        .catch(function(){
+          if (state.mktId !== id) return;
+          state.preview = {ok: false, error: 'n/a', kind: state.mktKind, id: id, feed: 'down'};
+          if (tradeCtrl) tradeCtrl.showMarket(state.preview);
+        });
     }
 
     function renderLower(){
@@ -824,6 +878,9 @@
     function selectMint(mint){
       if (!mint) return;
       state.mint = mint;
+      state.mktId = '';
+      state.preview = null;
+      if (tradeCtrl) tradeCtrl.showMarket(null);
       renderList();
       loadToken(mint);
     }
@@ -851,6 +908,7 @@
           if (chartCtrl && card.symbol) chartCtrl.setSymbol(card.symbol);
           if (chartEnh) chartEnh.updateDetail(state.detail);
           C.renderTokenHeader(headEl, mint, card, state.detail);
+          paintPerpStrip();
           renderSplit();
           renderLower();
           C.renderStatsAndFeed(statsEl, feedEl, state.detail);
@@ -859,6 +917,7 @@
               mint: mint, card: card, detail: state.detail,
               onOpenSheet: openSheet, onCloseSheet: closeSheet
             });
+            if (state.preview) tradeCtrl.showMarket(state.preview);
           } else {
             tradeCtrl.setToken(mint, card, state.detail);
           }
@@ -916,8 +975,26 @@
       bn.hidden = !st.mode_note;
     }).catch(function(){});
 
+    function loadMarkets(){
+      function take(path){
+        return fetch(path, {cache: 'no-store'}).then(function(r){ return r.json(); }).catch(function(){
+          return {ok: false, feed: 'down', markets: [], error: 'n/a'};
+        });
+      }
+      Promise.all([take('/cockpit/api/markets/perps'), take('/cockpit/api/markets/events')]).then(function(res){
+        state.perps = res[0];
+        state.events = res[1];
+        var typing = document.activeElement && document.activeElement.id === 'dosMktSearch';
+        if (state.lane === 'markets' && !typing) renderList();
+        paintPerpStrip();
+        if (state.mktId) selectMarket(state.mktKind, state.mktId, true);
+      });
+    }
+
     applyMobileVisibility();
     loadFeedAndTicker();
+    loadMarkets();
+    setInterval(loadMarkets, 25000);
     if (state.mint) loadToken(state.mint);
   }
 

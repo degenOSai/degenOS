@@ -44,6 +44,9 @@ These are not live yet:
 A runnable, read-only extract of the terminal and the wallet grader is in [terminal/](terminal/README.md). It runs
 locally with Python alone, on synthetic fixture data or free public data, with no keys.
 
+What was already in that extract before 1 Dec 2026, and what was added for the Solana Foundation hackathon
+window (1–8 Dec 2026), are listed separately in [HACKATHON.md](HACKATHON.md).
+
 ## Links
 
 - Product: [degenos.ai](https://degenos.ai)
