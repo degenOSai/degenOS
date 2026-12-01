@@ -394,7 +394,7 @@ body .dosch-x{min-height:28px;min-width:40px;padding:0 8px}
   .dos-col-left,.dos-col-right,#dosLowerTabs,#dosStatsCol,#dosFeedCol{order:4}
   .dos-split-bar{order:5}
   .dos-col-left,.dos-col-right{display:none}
-  .dos-col-left.mob-open{display:flex;max-height:280px}
+  .dos-col-left.mob-open{display:flex;max-height:70vh;overflow:auto}
   .dos-col-right.mob-open{display:flex}
   .dos-split-bar{grid-template-columns:1fr}
   .dos-callout-grid{grid-template-columns:minmax(0,1fr)}
@@ -430,6 +430,36 @@ body .dosch-x{min-height:28px;min-width:40px;padding:0 8px}
 }
 
 @media (max-width:560px){.dos-dev-grid{grid-template-columns:repeat(2,minmax(0,1fr))!important}}
+
+/* Markets lane + the compact perp strip. A green dot is only the fresh class, and fixture mode
+   forces that class back to amber: fixture numbers are never shown as a live feed. */
+.dos-lane-row,.dos-mkt-tabs{display:flex;gap:4px}
+.dos-lane-row .chip-btn,.dos-mkt-tabs .chip-btn{flex:1;justify-content:center;min-height:36px}
+.dos-mkt-note{display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text-3)}
+.dos-mkt-note span:nth-child(2){flex:1;min-width:0}
+.dos-mkt-list{max-height:640px;overflow:auto}
+.dos-mkt-row{
+  display:flex;flex-direction:column;align-items:stretch;gap:3px;width:100%;text-align:left;
+  background:transparent;border:0;border-bottom:1px solid #1E2430;border-left:2px solid transparent;
+  padding:8px 9px;cursor:pointer;color:inherit;min-height:44px;
+}
+.dos-mkt-row:hover{background:var(--panel-hover)}
+.dos-mkt-row.on{background:rgba(255,176,0,0.08);border-left-color:var(--amber)}
+.dos-mkt-top{display:flex;justify-content:space-between;gap:8px;font-weight:650}
+.dos-mkt-q{font-size:12px;font-weight:600;line-height:1.35}
+.dos-mkt-meta{display:flex;justify-content:space-between;gap:8px;font-size:10.5px;color:var(--text-3)}
+.dos-mkt-kicker{font-size:12px;font-weight:700;margin-bottom:8px;line-height:1.35}
+.dos-mkt-age{margin-left:auto;color:var(--text-3)}
+.dos-feed-dot{width:6px;height:6px;border-radius:50%;background:var(--text-3);display:inline-block;flex:none}
+.dos-feed-dot.fresh{background:var(--green)}
+.dos-feed-dot.stale{background:var(--amber)}
+.dos-perp-strip{
+  display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-top:8px;padding-top:8px;
+  border-top:1px solid var(--rule);font-size:11px;color:var(--text-2);
+}
+.dos-perp-strip .k{color:var(--text-3)}
+.dos-perp-strip[hidden]{display:none}
+body.dos-fixture .dos-feed-dot.fresh{background:#E5B24A}
 
 /* ---- public extract: data-mode banner (fixture / free public data). Never green: green means live. ---- */
 .dos-demo-banner{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:center;padding:6px 12px;

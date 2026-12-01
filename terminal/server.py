@@ -13,6 +13,8 @@ Serves the read-only terminal UI and the small JSON API it reads, in one of two 
 
 There is no trading in this build: the quote endpoint only previews a route, nothing is signed or
 sent, there is no wallet connection, and the browser-side execution adapter is hard-wired off.
+Perps and event markets are read the same way: the server polls, caches, and the quote route
+only echoes a mark or a YES/NO price. It never calls an order or transaction endpoint.
 
 Each fixture wallet's grade is also attested on Solana DEVNET by a small program (terminal/onchain). The
 server only serves the cached signatures and, when DEGENOS_DEVNET_VERIFY=1, reads the accounts back from the
@@ -41,6 +43,7 @@ sys.path.insert(0, os.path.join(HERE, "grader"))
 
 import fixtures as FX          # noqa: E402
 import grade_fixture           # noqa: E402
+import markets as MK           # noqa: E402
 from onchain import devnet as DEVNET, layout as ONCHAIN  # noqa: E402
 
 WEB = os.path.join(HERE, "web")
@@ -491,10 +494,19 @@ class App:
         self.fx = FixtureData()
         self.free = FreeData(self.fx) if mode == "free" else None
         self.src = self.free or self.fx
+        self.markets = MK.MarketLanes(mode)
+
+    def attach_perp(self, body):
+        if not isinstance(body, dict) or not body.get("ok"):
+            return body
+        out = dict(body)
+        card = out.get("card") or {}
+        out["perp"] = self.markets.perp_strip(card.get("symbol"))
+        return out
 
     def status(self):
         base = {"model": MODEL, "build": BUILD or None, "server_ts": int(time.time()), "mode": self.mode,
-                "trading": False, "execution_adapter": "disabled",
+                "trading": False, "execution_adapter": "disabled", "markets": "quote-only",
                 "onchain": "devnet" if self.fx.devnet.doc else None}
         if self.mode == "fixture":
             base.update(feed="fixture", age_s=int(time.time() - self.fx.graded_at), last_graded=self.fx.graded_at,
@@ -588,7 +600,13 @@ def make_handler(app):
                 return self._send(200, {"ok": True, "tokens": []})
             m = re.match(r"^/cockpit/api/terminal/token/([^/]+)$", p)
             if m:
-                return self._send(200, src.token(urllib.parse.unquote(m.group(1))))
+                return self._send(200, app.attach_perp(src.token(urllib.parse.unquote(m.group(1)))))
+            if p == "/cockpit/api/markets/perps":
+                return self._send(200, app.markets.perps_view())
+            if p == "/cockpit/api/markets/events":
+                return self._send(200, app.markets.events_view())
+            if p == "/cockpit/api/markets/quote":
+                return self._send(200, app.markets.quote(q.get("kind", ""), q.get("id", "")))
             m = re.match(r"^/cockpit/api/chart/([^/]+)(/markers|/network)?$", p)
             if m:
                 mint, sub = urllib.parse.unquote(m.group(1)), m.group(2)

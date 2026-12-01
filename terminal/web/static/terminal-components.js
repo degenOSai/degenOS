@@ -327,6 +327,97 @@
     });
   };
 
+  function fmtNum(v, digits){
+    var n = num(v);
+    if (n === null) return 'n/a';
+    return n.toLocaleString('en-US', {maximumFractionDigits: digits == null ? 2 : digits});
+  }
+  function fmtFunding(v){
+    var n = num(v);
+    if (n === null) return 'n/a';
+    return (n > 0 ? '+' : '') + (n * 100).toFixed(3) + '%';
+  }
+  function fmtProb(v){
+    var n = num(v);
+    if (n === null) return 'n/a';
+    return (n * 100).toFixed(1) + '%';
+  }
+  function fmtRemain(s){
+    var n = num(s);
+    if (n === null) return 'n/a';
+    if (n <= 0) return 'ended';
+    var d = Math.floor(n / 86400), h = Math.floor((n % 86400) / 3600), m = Math.floor((n % 3600) / 60);
+    if (d > 0) return d + 'd ' + h + 'h';
+    if (h > 0) return h + 'h ' + m + 'm';
+    return Math.max(1, m) + 'm';
+  }
+  function ageLabel(book){
+    if (!book) return 'n/a';
+    var age = num(book.age_s);
+    var tail = age === null ? 'n/a' : (age + 's');
+    if (book.feed === 'fixture') return 'fixture · ' + tail;
+    if (book.feed === 'stale') return 'stale · ' + tail;
+    if (book.feed === 'down' || book.ok === false) return 'n/a';
+    if (book.feed === 'empty') return 'no markets · ' + tail;
+    if (book.feed === 'fresh') return tail;
+    return 'n/a';
+  }
+  function feedDot(book){
+    var cls = 'dos-feed-dot';
+    var real = book && book.ok !== false && book.feed === 'fresh' && book.source && book.source !== 'fixture';
+    if (real) cls += ' fresh';
+    else if (book && (book.feed === 'stale' || book.feed === 'fixture')) cls += ' stale';
+    return '<span class="'+cls+'" aria-hidden="true"></span>';
+  }
+  function laneToggle(active){
+    return '<div class="dos-lane-row" role="tablist" aria-label="Rail">'
+      + '<button type="button" class="chip-btn'+(active==='tokens'?' on':'')+'" data-lane="tokens" role="tab">Tokens</button>'
+      + '<button type="button" class="chip-btn'+(active==='markets'?' on':'')+'" data-lane="markets" role="tab">Markets</button>'
+      + '</div>';
+  }
+  function wireLane(el, handlers){
+    Array.prototype.forEach.call(el.querySelectorAll('[data-lane]'), function(b){
+      b.addEventListener('click', function(){ if (handlers.onLane) handlers.onLane(b.getAttribute('data-lane')); });
+    });
+  }
+  DOSC.perpStripFor = function(symbol, book, embedded){
+    var base = String(symbol || '').toUpperCase().replace(/-PERP$/, '').replace(/[^A-Z0-9]/g, '');
+    if (['SOL', 'BTC', 'ETH', 'HYPE', 'ZEC'].indexOf(base) < 0) return null;
+    if (!book && embedded) return embedded;
+    var rows = (book && book.markets) || [];
+    var row = null;
+    for (var i = 0; i < rows.length; i++) if (rows[i].base === base) row = rows[i];
+    if (!row && embedded) return embedded;
+    var fallback = !!(book && book.fallback);
+    return {
+      base: base, venue: fallback ? null : 'Velocity',
+      mark: row ? row.mark : null,
+      oracle: row && !fallback ? row.oracle : null,
+      funding_rate: row && !fallback ? row.funding_rate : null,
+      open_interest: row && !fallback ? row.open_interest : null,
+      skew_long: row && !fallback ? row.skew_long : null,
+      feed: book ? book.feed : (embedded && embedded.feed) || 'down',
+      source: book ? book.source : (embedded && embedded.source) || 'unavailable',
+      age_s: book ? book.age_s : (embedded && embedded.age_s),
+      ok: book ? book.ok !== false : !!(embedded && embedded.mark != null),
+      fallback: fallback
+    };
+  };
+  DOSC.renderPerpStrip = function(el, strip){
+    if (!el) return;
+    if (!strip){ el.hidden = true; el.innerHTML = ''; return; }
+    el.hidden = false;
+    var skew = num(strip.skew_long);
+    el.innerHTML = feedDot(strip)
+      + '<span class="mono">'+esc(strip.base)+'-PERP</span>'
+      + '<span><span class="k">Mark</span> <span class="mono">'+esc(fmtPx(strip.mark))+'</span></span>'
+      + '<span><span class="k">Oracle</span> <span class="mono">'+esc(fmtPx(strip.oracle))+'</span></span>'
+      + '<span><span class="k">Fund</span> <span class="mono">'+esc(fmtFunding(strip.funding_rate))+'</span></span>'
+      + '<span><span class="k">OI</span> <span class="mono">'+esc(fmtNum(strip.open_interest, 2))+'</span></span>'
+      + '<span><span class="k">Skew</span> <span class="mono">'+(skew === null ? 'n/a' : Math.round(skew * 100) + '% long')+'</span></span>'
+      + '<span class="mono dos-mkt-age">'+esc(ageLabel(strip))+'</span>';
+  };
+
   /* 2) Left Rail Token List */
   DOSC.renderTokenList = function(el, tokens, state, handlers){
     if (!el) return;
@@ -374,6 +465,7 @@
 
     el.innerHTML =
       '<div class="dos-rail-hd">'
+      + laneToggle('tokens')
       + '<div class="dos-sort-row">'
       + '<button type="button" class="chip-btn'+(sort==='trending'?' on':'')+'" data-sort="trending">Trending</button>'
       + '<button type="button" class="chip-btn'+(sort==='new'?' on':'')+'" data-sort="new">New</button>'
@@ -413,6 +505,77 @@
     });
     var tb = el.querySelector('#dosOpenTrenches');
     if (tb && handlers.onTrenches) tb.addEventListener('click', handlers.onTrenches);
+    wireLane(el, handlers);
+  };
+
+  /* 2b) Markets lane: perps and event markets. Quote-only; rows select a preview. */
+  DOSC.renderMarketsLane = function(el, state, handlers){
+    if (!el) return;
+    var tab = state.tab === 'events' ? 'events' : 'perps';
+    var book = tab === 'events' ? state.events : state.perps;
+    var q = (state.query || '').trim().toLowerCase();
+    var rows = (book && book.markets) ? book.markets.slice() : [];
+    if (q){
+      rows = rows.filter(function(m){
+        var hay = ((m.symbol || '') + ' ' + (m.base || '') + ' ' + (m.question || '')).toLowerCase();
+        return hay.indexOf(q) !== -1;
+      });
+    }
+    var note = 'n/a';
+    if (book && book.ok !== false && book.feed !== 'down'){
+      if (tab === 'perps'){
+        if (book.feed === 'fixture') note = 'Venue: Velocity · fixture';
+        else if (book.fallback) note = 'Velocity unavailable · mark and volume only';
+        else if (book.source === 'velocity') note = 'Venue: Velocity';
+      } else if (book.feed === 'fixture') note = 'Event markets · fixture';
+      else if (book.source === 'pm-amm') note = 'Event markets · devnet';
+    }
+    var body;
+    if (!book || book.ok === false || book.feed === 'down'){
+      body = '<div class="dos-empty">n/a — market feed unavailable.</div>';
+    } else if (!rows.length){
+      body = '<div class="dos-empty">No data — no markets in this feed.</div>';
+    } else if (tab === 'events'){
+      body = rows.map(function(m){
+        return '<button type="button" class="dos-mkt-row'+(m.id===state.selectedId?' on':'')+'" data-kind="event" data-mid="'+esc(m.id)+'">'
+          + '<div class="dos-mkt-q">'+esc(m.question || 'n/a')+'</div>'
+          + '<div class="dos-mkt-meta mono"><span>YES '+esc(fmtProb(m.yes))+'</span><span>NO '+esc(fmtProb(m.no))+'</span></div>'
+          + '<div class="dos-mkt-meta mono"><span>Liq '+(num(m.liquidity_usdc)===null?'n/a':esc(fmtUsd(m.liquidity_usdc)))+'</span>'
+          + '<span>'+esc(fmtRemain(m.remaining_s))+'</span></div></button>';
+      }).join('');
+    } else {
+      body = rows.map(function(m){
+        var skew = num(m.skew_long);
+        return '<button type="button" class="dos-mkt-row'+(m.id===state.selectedId?' on':'')+'" data-kind="perp" data-mid="'+esc(m.id)+'">'
+          + '<div class="dos-mkt-top"><span class="dos-tok-sym">'+esc(m.base || m.symbol)+'</span><span class="mono">'+esc(fmtPx(m.mark))+'</span></div>'
+          + '<div class="dos-mkt-meta mono"><span>Oracle '+esc(fmtPx(m.oracle))+'</span><span>Fund '+esc(fmtFunding(m.funding_rate))+'</span></div>'
+          + '<div class="dos-mkt-meta mono"><span>OI '+esc(fmtNum(m.open_interest, 2))+'</span>'
+          + '<span>Skew '+(skew===null?'n/a':Math.round(skew*100)+'% long')+'</span></div></button>';
+      }).join('');
+    }
+    el.innerHTML =
+      '<div class="dos-rail-hd">'
+      + laneToggle('markets')
+      + '<div class="dos-mkt-tabs" role="tablist" aria-label="Markets">'
+      + '<button type="button" class="chip-btn'+(tab==='perps'?' on':'')+'" data-mtabk="perps" role="tab">Perps</button>'
+      + '<button type="button" class="chip-btn'+(tab==='events'?' on':'')+'" data-mtabk="events" role="tab">Events</button>'
+      + '</div>'
+      + '<div class="dos-mkt-note">'+feedDot(book)+'<span>'+esc(note)+'</span><span class="mono">'+esc(ageLabel(book))+'</span></div>'
+      + '<input class="dos-filter-inp" id="dosMktSearch" type="search" placeholder="Filter markets..." value="'+esc(state.query || '')+'">'
+      + '</div>'
+      + '<div class="dos-mkt-list">'+body+'</div>'
+      + '<div class="dos-rail-ft"><span class="mono">Quotes only · no orders</span></div>';
+    wireLane(el, handlers);
+    Array.prototype.forEach.call(el.querySelectorAll('[data-mtabk]'), function(b){
+      b.addEventListener('click', function(){ if (handlers.onTab) handlers.onTab(b.getAttribute('data-mtabk')); });
+    });
+    var inp = el.querySelector('#dosMktSearch');
+    if (inp && handlers.onFilter) inp.addEventListener('input', function(){ handlers.onFilter(inp.value); });
+    Array.prototype.forEach.call(el.querySelectorAll('.dos-mkt-row'), function(r){
+      r.addEventListener('click', function(){
+        if (handlers.onSelect) handlers.onSelect(r.getAttribute('data-kind'), r.getAttribute('data-mid'));
+      });
+    });
   };
 
   /* 3) Token Header + Security Chips */
@@ -512,7 +675,8 @@
       + '<div><div class="k">Liq</div><div class="v mono" style="'+(detail.large_lp_pull?'color:var(--lp-rem)':'')+'">'+esc(fmtUsd(liq))+'</div></div>'
       + '<div><div class="k">24h Vol</div><div class="v mono">'+esc(fmtUsd(vol24))+'</div></div>'
       + '</div></div></div>'
-      + '<div class="dos-sec-chips">'+chips.join('')+'</div>';
+      + '<div class="dos-sec-chips">'+chips.join('')+'</div>'
+      + '<div class="dos-perp-strip" id="dosPerpStrip" hidden></div>';
 
     var cpy = el.querySelector('#dosCopyCa');
     if (cpy && mint){
@@ -992,7 +1156,29 @@
 
   /* 8) Quote-Only TradePanel + Safety Grade + Mobile Quote Bottom Sheet */
   DOSC.renderTradePanel = function(panelEl, gradeEl, sheetEl, stickyEl, opts){
-    var state = {side: 'buy', usd: 500, quote: null, loading: false, error: null, liqBlocked: null};
+    var state = {side: 'buy', usd: 500, quote: null, loading: false, error: null, liqBlocked: null, preview: null};
+
+    function marketHtml(isSheet){
+      var p = state.preview || {};
+      var rows = p.kind === 'event'
+        ? [['YES', fmtProb(p.yes)], ['NO', fmtProb(p.no)],
+           ['Liquidity', num(p.liquidity_usdc) === null ? 'n/a' : fmtUsd(p.liquidity_usdc)],
+           ['Time left', fmtRemain(p.remaining_s)], ['Age', ageLabel(p)]]
+        : [['Mark', fmtPx(p.mark)], ['Oracle', fmtPx(p.oracle)], ['Funding', fmtFunding(p.funding_rate)],
+           ['Open interest', fmtNum(p.open_interest, 2)],
+           ['Long skew', num(p.skew_long) === null ? 'n/a' : Math.round(p.skew_long * 100) + '% long'],
+           ['Age', ageLabel(p)]];
+      var title = p.kind === 'event' ? (p.question || 'Event quote') : ((p.base || p.symbol || 'Perp') + ' mark');
+      return (isSheet ? '<div class="dos-sheet-grab"></div><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:9px"><span style="font-weight:700;font-size:14px">Quote preview</span><button type="button" class="dos-ca-btn" id="dosCloseSheet">Close ✕</button></div>' : '')
+        + '<div class="dos-mkt-kicker">'+esc(title)+'</div>'
+        + '<div class="dos-quote-summary">'
+        + rows.map(function(r){
+            return '<div class="dos-quote-row"><span style="color:var(--text-3)">'+esc(r[0])+'</span><span class="mono" style="font-weight:650;text-align:right">'+esc(r[1])+'</span></div>';
+          }).join('')
+        + (p.ok === false ? '<div style="color:var(--text-3);font-size:10.5px">n/a</div>' : '')
+        + '</div>'
+        + '<button type="button" class="dos-connect-disabled" disabled aria-disabled="true" title="Execution is disabled in this build: quotes only, no wallet, no transactions">Trading disabled · quotes only</button>';
+    }
     var SOL_PRICE_FALLBACK = 180;
     var quoteTimer = null;
 
@@ -1029,6 +1215,7 @@
     }
 
     function quoteHtml(isSheet){
+      if (state.preview) return marketHtml(isSheet);
       var sym = (opts.card && opts.card.symbol) || (opts.mint ? opts.mint.slice(0, 6) : 'TOKEN');
       var q = state.quote;
       var outTxt = 'No data';
@@ -1135,18 +1322,31 @@
       if (panelEl){ panelEl.innerHTML = quoteHtml(false); wireTradeBox(panelEl); }
       if (sheetEl){ sheetEl.innerHTML = quoteHtml(true); wireTradeBox(sheetEl); }
       if (stickyEl){
-        var sym = (opts.card && opts.card.symbol) || 'TOKEN';
-        var q = state.quote;
-        var summary = state.liqBlocked ? 'Not enough liquidity' : (q && q.out_amount_raw ? ((Number(q.out_amount_raw)/1e6).toFixed(1) + ' ' + sym) : 'Quote preview');
-        stickyEl.innerHTML =
-          '<div style="flex:1;min-width:0"><div style="font-size:10px;color:var(--text-3)">Quote $'+esc(state.usd)+' USDC</div>'
-          + '<div class="mono" style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(summary)+'</div></div>'
-          + '<button type="button" class="btn-buy" id="dosMobBuy">Buy</button>'
-          + '<button type="button" class="btn-sell" id="dosMobSell">Sell</button>';
-        var mb = stickyEl.querySelector('#dosMobBuy');
-        var ms = stickyEl.querySelector('#dosMobSell');
-        if (mb && opts.onOpenSheet) mb.addEventListener('click', function(){ state.side = 'buy'; fetchQuote(); opts.onOpenSheet(); });
-        if (ms && opts.onOpenSheet) ms.addEventListener('click', function(){ state.side = 'sell'; fetchQuote(); opts.onOpenSheet(); });
+        if (state.preview){
+          var p = state.preview;
+          var summary = p.kind === 'event'
+            ? ('YES ' + fmtProb(p.yes) + ' · NO ' + fmtProb(p.no))
+            : ('Mark ' + fmtPx(p.mark));
+          stickyEl.innerHTML =
+            '<div style="flex:1;min-width:0"><div style="font-size:10px;color:var(--text-3)">Quote preview</div>'
+            + '<div class="mono" style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(summary)+'</div></div>'
+            + '<button type="button" class="btn-buy" id="dosMobPreview">Preview</button>';
+          var pv = stickyEl.querySelector('#dosMobPreview');
+          if (pv && opts.onOpenSheet) pv.addEventListener('click', function(){ opts.onOpenSheet(); });
+        } else {
+          var sym = (opts.card && opts.card.symbol) || 'TOKEN';
+          var q = state.quote;
+          var summary2 = state.liqBlocked ? 'Not enough liquidity' : (q && q.out_amount_raw ? ((Number(q.out_amount_raw)/1e6).toFixed(1) + ' ' + sym) : 'Quote preview');
+          stickyEl.innerHTML =
+            '<div style="flex:1;min-width:0"><div style="font-size:10px;color:var(--text-3)">Quote $'+esc(state.usd)+' USDC</div>'
+            + '<div class="mono" style="font-size:12px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">'+esc(summary2)+'</div></div>'
+            + '<button type="button" class="btn-buy" id="dosMobBuy">Buy</button>'
+            + '<button type="button" class="btn-sell" id="dosMobSell">Sell</button>';
+          var mb = stickyEl.querySelector('#dosMobBuy');
+          var ms = stickyEl.querySelector('#dosMobSell');
+          if (mb && opts.onOpenSheet) mb.addEventListener('click', function(){ state.side = 'buy'; fetchQuote(); opts.onOpenSheet(); });
+          if (ms && opts.onOpenSheet) ms.addEventListener('click', function(){ state.side = 'sell'; fetchQuote(); opts.onOpenSheet(); });
+        }
       }
       paintGrade();
     }
@@ -1156,7 +1356,13 @@
     return {
       setToken: function(mint, card, detail){
         opts.mint = mint; opts.card = card; opts.detail = detail;
-        fetchQuote();
+        if (!state.preview) fetchQuote();
+        else paintAll();
+      },
+      showMarket: function(preview){
+        state.preview = preview || null;
+        if (!state.preview) fetchQuote();
+        else paintAll();
       }
     };
   };
