@@ -10,6 +10,7 @@
 <link rel="stylesheet" href="/cockpit/static/hud-chrome.css">
 <link rel="stylesheet" href="/cockpit/static/terminal-skin.css">
 <script src="/cockpit/static/hud-chrome.js" defer></script>
+<script src="/cockpit/static/wallet-devnet.js" defer></script>
 <style>
 .gx{max-width:1180px;margin:0 auto;padding:14px 14px 28px}
 .gx h1{font-size:18px;margin:6px 0 4px}
@@ -49,7 +50,7 @@
       <a href="/grades" class="on">Wallet grades</a>
     </nav>
   </div>
-  <div class="dos-top-right"><span class="dos-devnet-badge" id="devnetBadge" title="Grades attested on Solana devnet" hidden>Devnet</span><span class="dos-quotes-badge">Quotes only</span></div>
+  <div class="dos-top-right"><div id="dosWalletSlot" class="dos-wallet-slot"><button type="button" class="dos-wallet-btn" id="dosWalletConnect">Connect wallet</button></div><span class="dos-devnet-badge" id="devnetBadge" title="Grades attested on Solana devnet" hidden>Devnet</span><span class="dos-quotes-badge">Quotes only</span></div>
 </header>
 <main class="gx">
   <h1>Copier expectancy: would copying this wallet have made <em>you</em> money?</h1>

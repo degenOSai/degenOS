@@ -15,6 +15,9 @@ from . import layout as L
 
 CACHE = os.environ.get("DEGENOS_ATTESTATIONS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "attestations.json")
 TTL = 120
+# Wallet balances ignore DEGENOS_SOLANA_RPC and DEGENOS_DEVNET_RPC. The cluster is this host.
+WALLET_RPC = L.DEVNET_RPC
+_B58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
 
 
 def devnet_rpc_url(url):
@@ -22,6 +25,70 @@ def devnet_rpc_url(url):
     if "mainnet" in url.lower() or not (host in ("127.0.0.1", "localhost") or "devnet" in host):
         raise ValueError("devnet or localhost RPC only")
     return url
+
+
+def b58decode(text):
+    """Decode a base58 string. Raises ValueError on a character outside the alphabet."""
+    if not text or any(ch not in _B58 for ch in text):
+        raise ValueError("bad address")
+    n = 0
+    for ch in text:
+        n = n * 58 + _B58.index(ch)
+    full = n.to_bytes((n.bit_length() + 7) // 8, "big") if n else b""
+    pad = 0
+    for ch in text:
+        if ch != "1":
+            break
+        pad += 1
+    return (b"\x00" * pad) + full
+
+
+def require_pubkey(address):
+    """A Solana address is 32 bytes of base58. Nothing else is accepted."""
+    text = str(address or "").strip()
+    raw = b58decode(text)
+    if len(raw) != 32:
+        raise ValueError("bad address")
+    return text
+
+
+def _balance_body(address, ok, lamports):
+    sol = None if lamports is None else lamports / 1_000_000_000
+    out = {
+        "ok": ok, "cluster": "devnet", "address": address,
+        "lamports": lamports, "sol": sol, "error": None if ok else "n/a",
+        "quote_only": True, "trading": False,
+    }
+    if ok:
+        out["grade_path"] = "/cockpit/wallet/" + address
+        out["events_path"] = "/terminal?lane=markets&tab=events&viewer=" + urllib.parse.quote(address)
+    return out
+
+
+def sol_balance(address, post=None):
+    """One devnet getBalance read. No other RPC method, and no caller-chosen cluster.
+
+    A transport failure is n/a. The number is only returned when the hard-coded
+    devnet host answered.
+    """
+    text = require_pubkey(address)
+    try:
+        url = devnet_rpc_url(WALLET_RPC)
+    except ValueError:
+        return _balance_body(text, False, None)
+    host = (urllib.parse.urlsplit(url).hostname or "").lower()
+    if host != "api.devnet.solana.com":
+        return _balance_body(text, False, None)
+    poster = post or _post
+    try:
+        result = poster(url, "getBalance", [text, {"commitment": "confirmed"}])
+        lamports = result.get("value") if isinstance(result, dict) else None
+        lamports = int(lamports)
+    except Exception:
+        return _balance_body(text, False, None)
+    if lamports < 0:
+        return _balance_body(text, False, None)
+    return _balance_body(text, True, lamports)
 
 
 def _post(url, method, params, timeout=6):

@@ -82,7 +82,7 @@ button,input{font:inherit;color:inherit}
 /* Topbar */
 .dos-top{
   position:sticky;top:0;z-index:40;
-  display:flex;align-items:center;justify-content:space-between;gap:14px;
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:14px;
   padding:8px 14px;background:var(--panel);border-bottom:1px solid var(--border);
   min-height:52px;
 }
@@ -96,7 +96,7 @@ button,input{font:inherit;color:inherit}
 }
 .dos-nav a:hover{color:var(--text);background:var(--panel-hover)}
 .dos-nav a.on{color:var(--amber);background:var(--amber-bg);border-color:rgba(255,176,0,0.45)}
-.dos-top-right{display:flex;align-items:center;gap:10px;min-width:0}
+.dos-top-right{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:10px;min-width:0}
 .dos-search{
   display:flex;align-items:center;gap:8px;width:270px;
   padding:0 10px;height:34px;background:var(--bg);border:1px solid var(--border);border-radius:6px;
@@ -423,6 +423,11 @@ body .dosch-x{min-height:28px;min-width:40px;padding:0 8px}
   .dos-nav a{padding:4px 7px;font-size:11px;min-height:30px}
   .dos-search{width:84px;padding:0 8px;height:30px}.dos-search input{text-align:center}
   .dos-kbd,.dos-quotes-badge{display:none}
+  .dos-top-right{flex:1 1 100%;justify-content:flex-start}
+  .dos-wallet-slot{flex:1 1 100%;align-items:stretch}
+  .dos-wallet-btn{width:100%;min-height:40px}
+  .dos-wallet-chip{justify-content:flex-start}
+  .dos-wallet-notice,.dos-wallet-meta{text-align:left;max-width:none}
   .dos-tok-head{padding:8px 10px}
   .dos-sec-chips{gap:4px;margin-top:6px;padding-top:6px}
   .dos-tok-kpis{display:none}
@@ -468,3 +473,41 @@ body.dos-fixture .dos-feed-dot.fresh{background:#E5B24A}
 .dos-demo-banner[hidden]{display:none}
 /* fixture candles are synthetic: the chart's "real candles" dot turns amber, not green */
 body.dos-fixture .dosch-ttl .dot.real{background:#E5B24A}
+
+/* Devnet wallet session. Violet marks the cluster. Green is not used here. */
+.dos-wallet-slot{display:flex;flex-direction:column;align-items:flex-end;gap:4px;min-width:0;max-width:100%}
+.dos-wallet-btn{
+  height:34px;padding:0 12px;border-radius:6px;border:1px solid var(--border);
+  background:var(--panel-2);color:var(--text);font-size:12px;font-weight:650;cursor:pointer;white-space:nowrap;
+}
+.dos-wallet-btn:hover{border-color:var(--text-2);background:var(--panel-hover)}
+.dos-wallet-btn[data-state="empty"]{border-style:dashed;color:var(--text-2);background:transparent}
+.dos-wallet-btn[aria-disabled="true"]{opacity:.6;cursor:default}
+.dos-wallet-chip{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:6px 8px;
+  padding:4px 8px;border:1px solid var(--border);border-radius:6px;background:var(--bg);
+  font-size:12px;max-width:100%;
+}
+.dos-wallet-cluster{
+  display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--violet);border:1px solid rgba(167,139,250,.55);
+  background:var(--violet-bg);border-radius:999px;padding:2px 8px;
+}
+.dos-wallet-cluster::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--violet);flex:none}
+.dos-wallet-actions{display:flex;flex-wrap:wrap;gap:4px}
+.dos-wallet-actions button,.dos-wallet-actions a{
+  font:600 11px/1 var(--sans);color:var(--text-2);background:var(--panel-2);
+  border:1px solid #2E3645;border-radius:5px;padding:4px 8px;min-height:28px;
+  display:inline-flex;align-items:center;cursor:pointer;text-decoration:none;
+}
+.dos-wallet-actions button:hover,.dos-wallet-actions a:hover{color:var(--text);border-color:var(--border)}
+.dos-wallet-actions button[aria-disabled="true"]{opacity:.55;cursor:default}
+.dos-wallet-menu{display:flex;flex-direction:column;gap:4px;margin-top:4px;min-width:180px}
+.dos-wallet-menu button{
+  text-align:left;font-size:12px;font-weight:600;color:var(--text);background:var(--panel-2);
+  border:1px solid var(--border);border-radius:6px;padding:6px 10px;cursor:pointer;min-height:32px;
+}
+.dos-wallet-menu button:hover{border-color:var(--text-2)}
+.dos-wallet-meta,.dos-wallet-notice{font-size:10.5px;color:var(--text-3);text-align:right;max-width:420px;line-height:1.35}
+.dos-wallet-notice.warn{color:var(--amber)}
+.dos-mkt-viewer{font-size:10px;color:var(--text-3);padding:0 9px 6px}

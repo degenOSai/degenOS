@@ -2,7 +2,7 @@
 
 This folder is a runnable, read-only extract of the degenOS terminal and its wallet grader, published so reviewers
 and judges can read the code and run it on their own machine. It needs Python 3.10+ and nothing else: no packages,
-no API keys, no `.env`, no wallet.
+no API keys, no `.env`, and no key file.
 
 ![Terminal at 1440 px, fixture data](docs/terminal-1440.png)
 
@@ -21,7 +21,7 @@ A copier, who sees the buy a few minutes later, buys the top. The grader puts th
 
 | Path | What it is |
 | --- | --- |
-| `web/terminal.html`, `web/static/` | The terminal front end, as shipped in the live product, with two changes: links to pages that are not part of the extract were removed, and a data-mode banner was added. |
+| `web/terminal.html`, `web/static/` | The terminal front end, as shipped in the live product, with the extract's data-mode banner. `web/static/wallet-devnet.js` connects a Wallet Standard wallet on devnet only. |
 | `web/grades.html` | A small wallet-grades page for the extract (own P&L next to copier expectancy, with the reason for every grade). |
 | `grader/copier_expectancy.py` | The copier-expectancy grader v2. Paths are configurable and private side effects were removed; the grading math is unchanged. See [grader/README.md](grader/README.md). |
 | `extract/fixtures.py` | A deterministic synthetic world: 8 fictional tokens, 22 fictional wallets, a generated price path and wallet tape. |
@@ -52,7 +52,7 @@ Then open:
 
 | Mode | Start with | Token list, prices, candles | Wallet grades | Network |
 | --- | --- | --- | --- | --- |
-| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start. Perps and event markets are synthetic too. | Real grader over the synthetic tape | None (optional read-only devnet check, see below) |
+| `fixture` (default) | `./terminal/run_preview.sh` | Synthetic, generated at start. Perps and event markets are synthetic too. | Real grader over the synthetic tape | None at startup (optional devnet attestation check, see below). A connected wallet may ask for one devnet balance read. |
 | `free` | `DEGENOS_MODE=free ./terminal/run_preview.sh` | GeckoTerminal public API (trending Solana pools, OHLCV); mint/freeze authority from a public Solana RPC; buy-side quote previews from a keyless public quote API. Perps from Velocity's keyless market stats (mark, oracle, funding, open interest); if that host is down, a keyless perps `market-stats` read supplies mark and volume only. Event markets are a read-only devnet account read. | Fixture tape only (the live tape is private) | Free, keyless public endpoints |
 
 Every page says which mode it is in. In fixture mode the banner reads "DEMO · FIXTURE DATA", the ticker says
@@ -91,8 +91,9 @@ the authority that wrote an attestation can update it. The layout is documented 
 - **Offline first:** the page always works from the cached signatures. Start the server with
   `DEGENOS_DEVNET_VERIFY=1` and it also reads the 22 accounts back from the public devnet RPC (`getMultipleAccounts`,
   read-only, cached 2 minutes) and marks each row ✓ when the on-chain bytes match the grade it computed itself.
-- **Devnet only.** No mainnet RPC is accepted anywhere in this folder, no real funds are involved, and the browser
-  never signs anything. The attestations are written from the command line by a throwaway devnet key.
+- **Devnet only.** No mainnet RPC is accepted for wallet balances or attestations, and no real funds are involved.
+  The browser never signs a transaction. A connected devnet wallet may sign an ownership message. The attestations
+  are written from the command line by a throwaway devnet key.
 
 Re-run the attestations (needs the Solana CLI, `pip install -r terminal/onchain/requirements-devnet.txt`, and a devnet
 key funded from a devnet faucet; keep both key files outside the repo):
@@ -110,13 +111,15 @@ Unchanged attestations are skipped, so re-running is cheap. Deploying the progra
 ## Architecture
 
 ```
- browser (web/terminal.html + static/terminal-components.js)
-    │   GET only, same origin, strict CSP; no wallet, no signing
+ browser (web/terminal.html + static/terminal-components.js + static/wallet-devnet.js)
+    │   GET only, same origin, strict CSP
+    │   Wallet Standard connect on devnet; ownership message only; no trade signature
     ▼
  server.py  (stdlib ThreadingHTTPServer, read-only: POST/PUT/DELETE → 405)
     ├── /cockpit/api/genesis, /terminal/ticker, /terminal/token/<mint>   token list + token detail
     ├── /cockpit/api/chart/<mint>[?tf&agg&limit], /chart/<mint>/markers   candles + tracked-wallet fills
     ├── /cockpit/api/trade/quote                                          quote preview (never a transaction)
+    ├── /cockpit/api/devnet/balance?address=                              devnet getBalance only
     ├── /cockpit/api/markets/perps, /markets/events, /markets/quote       perps + event markets (preview only)
     ├── /cockpit/api/grades, /cockpit/api/wallet/<addr>                   copier grades + devnet tx per grade
     ├── /cockpit/api/onchain                                              devnet program, cached signatures, read-back
@@ -132,8 +135,9 @@ The original API paths match the live product, so the front end is the same code
 ## Safety and honesty rules this code keeps
 
 - **No trading.** `window.DOSExecutionAdapter.enabled` is hard-wired to `false` and its `executeSwap` always rejects.
-  The trade panel previews a quote and its button reads "Trading disabled · quotes only". There is no wallet
-  connection and no transaction is ever built. A test fails if signing or wallet-adapter code appears.
+  The trade panel previews a quote and its button reads "Trading disabled · quotes only". A devnet wallet can
+  connect, show its address and SOL balance, and sign an ownership message. It cannot sign or send a trade.
+  A test fails if a transaction-signing call appears in the front end.
 - **No invented data.** Missing values render as "No data" or "n/a". A chart without candles says so; a 1-second
   timeframe the source cannot serve is refused, not interpolated. Synthetic data is always labeled.
 - **No green without data.** Green means real and fresh. Fixture mode never shows "live".
@@ -148,8 +152,10 @@ Already in the private product before this extract: the terminal front end (`web
 the copier-expectancy grader v2 and its tests. Written for the extract: `server.py`, `extract/*`, `onchain/*`, `web/grades.html`,
 the data-mode banner and fixture labels, the server tests, and this README.
 
-The markets lane (`extract/markets.py`, the `/cockpit/api/markets/*` routes, and the rail that reads them) was added
-after this extract, inside the 1–8 Dec 2026 hackathon window. [HACKATHON.md](../HACKATHON.md) keeps the two apart.
+The markets lane (`extract/markets.py`, the `/cockpit/api/markets/*` routes, and the rail that reads them) and the
+devnet wallet control (`web/static/wallet-devnet.js`, `GET /cockpit/api/devnet/balance`) were added after this
+extract, inside the 1–8 Dec 2026 hackathon window. [HACKATHON.md](../HACKATHON.md) keeps that window apart from
+what was already here.
 
 ## Third-party code and data
 
@@ -157,8 +163,10 @@ after this extract, inside the 1–8 Dec 2026 hackathon window. [HACKATHON.md](.
 - Geist and Geist Mono fonts, SIL Open Font License 1.1 (`web/static/vendor/geist-OFL-LICENSE.txt`).
 - Free mode reads the public GeckoTerminal API, a public Solana RPC endpoint and a keyless public quote API, under
   those services' own terms and rate limits.
+- Wallet Standard, as implemented by the browser wallet the operator already has. No wallet SDK is vendored.
 
 ## Not financial advice
 
-degenOS is a read-only terminal. It does not execute trades, hold assets, or connect a wallet. Grades and quotes are
-information, not advice. Fixture data is synthetic and says nothing about any real token or wallet.
+degenOS is a read-only terminal. It does not execute trades or hold assets. A devnet wallet connection shows an
+address and a balance; it does not send a transaction. Grades and quotes are information, not advice. Fixture data
+is synthetic and says nothing about any real token or wallet.

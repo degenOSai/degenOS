@@ -46,6 +46,8 @@ class FixtureServer(unittest.TestCase):
         self.assertEqual(st["mode"], "fixture")
         self.assertEqual(st["feed"], "fixture")
         self.assertFalse(st["trading"])
+        self.assertEqual(st["wallet_cluster"], "devnet")
+        self.assertEqual(st["execution_adapter"], "disabled")
         self.assertIn("FIXTURE", st["mode_note"])
 
     def test_token_list_chart_markers_and_detail(self):
@@ -124,6 +126,71 @@ class FixtureServer(unittest.TestCase):
         self.assertIn("perp", detail)
         self.assertIsNone(detail["perp"])
 
+    def test_devnet_balance_is_a_devnet_read_and_ignores_cluster(self):
+        seen = {}
+
+        def fake_post(url, method, params, timeout=6):
+            seen["url"] = url
+            seen["method"] = method
+            seen["params"] = params
+            return {"value": 2_500_000_000}
+
+        orig = S.DEVNET._post
+        S.DEVNET._post = fake_post
+        try:
+            body = self.j("/cockpit/api/devnet/balance?address=%s&cluster=mainnet"
+                           "&rpc=https://api.mainnet-beta.solana.com" % S.SOL_MINT)
+        finally:
+            S.DEVNET._post = orig
+        self.assertEqual(seen["method"], "getBalance")
+        self.assertEqual(seen["url"], "https://api.devnet.solana.com")
+        self.assertEqual(seen["params"][0], S.SOL_MINT)
+        self.assertNotIn("mainnet", seen["url"])
+        self.assertEqual(body["cluster"], "devnet")
+        self.assertEqual(body["lamports"], 2_500_000_000)
+        self.assertEqual(body["sol"], 2.5)
+        self.assertTrue(body["quote_only"])
+        self.assertFalse(body["trading"])
+        self.assertTrue(body["grade_path"].endswith(S.SOL_MINT))
+        self.assertIn("lane=markets", body["events_path"])
+        self.assertIn("viewer=" + S.SOL_MINT, body["events_path"])
+        for k in ("swapTransaction", "transaction", "serializedTx", "signature", "secretKey"):
+            self.assertNotIn(k, body)
+        self.assertNotIn("mainnet", json.dumps(body))
+
+    def test_devnet_balance_failure_is_na_and_bad_address_is_refused(self):
+        def boom(url, method, params, timeout=6):
+            raise RuntimeError("offline")
+
+        orig = S.DEVNET._post
+        S.DEVNET._post = boom
+        try:
+            body = self.j("/cockpit/api/devnet/balance?address=11111111111111111111111111111111")
+        finally:
+            S.DEVNET._post = orig
+        self.assertFalse(body["ok"])
+        self.assertEqual(body["cluster"], "devnet")
+        self.assertIsNone(body["sol"])
+        self.assertEqual(body["error"], "n/a")
+        self.assertFalse(body["trading"])
+        req = urllib.request.Request(self.base + "/cockpit/api/devnet/balance?address=not-a-key&cluster=mainnet")
+        with self.assertRaises(urllib.error.HTTPError) as cm:
+            urllib.request.urlopen(req, timeout=5)
+        self.assertEqual(cm.exception.code, 400)
+        err = json.loads(cm.exception.read())
+        self.assertEqual(err["cluster"], "devnet")
+        self.assertEqual(err["error"], "bad address")
+        self.assertNotIn("mainnet", json.dumps(err))
+
+    def test_terminal_page_offers_devnet_wallet_connect(self):
+        html = self.get("/terminal")[2].decode()
+        self.assertIn('id="dosWalletConnect"', html)
+        self.assertIn("/cockpit/static/wallet-devnet.js", html)
+        self.assertIn("Quotes only", html)
+        js = self.get("/cockpit/static/wallet-devnet.js")[2].decode()
+        self.assertIn("solana:devnet", js)
+        self.assertNotIn("signTransaction", js)
+
     def test_static_path_traversal_is_refused(self):
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(self.base + "/cockpit/static/..%2f..%2fserver.py", timeout=5)
@@ -131,7 +198,7 @@ class FixtureServer(unittest.TestCase):
 
 
 class NoTradingSurface(unittest.TestCase):
-    """The shipped front end cannot sign, send, or connect a wallet."""
+    """The shipped front end can connect a devnet wallet. It still cannot sign or send a trade."""
 
     def read(self, rel):
         with open(os.path.join(ROOT, "web", rel), encoding="utf-8") as fh:
@@ -141,12 +208,15 @@ class NoTradingSurface(unittest.TestCase):
         js = self.read("static/terminal-components.js")
         self.assertRegex(js, r"DOSExecutionAdapter\s*=\s*\{\s*enabled:\s*false")
         self.assertIn("Trading disabled: quote-only preview mode", js)
+        self.assertIn("Trading disabled · quotes only", js)
 
-    def test_no_wallet_or_signing_code(self):
-        bad = re.compile(r"signTransaction|signAllTransactions|sendTransaction|sendRawTransaction|window\.solana|"
-                         r"window\.phantom|wallet-adapter|requestAccounts|eth_sendTransaction|swapTransaction",
+    def test_no_trade_signing_code(self):
+        bad = re.compile(r"signTransaction|signAllTransactions|signAndSendTransaction|sendTransaction|"
+                         r"sendRawTransaction|window\.solana|window\.phantom|wallet-adapter|requestAccounts|"
+                         r"eth_sendTransaction|swapTransaction",
                          re.IGNORECASE)
-        for rel in ("terminal.html", "grades.html", "static/terminal-components.js", "static/hud-chrome.js"):
+        for rel in ("terminal.html", "grades.html", "static/terminal-components.js", "static/hud-chrome.js",
+                    "static/wallet-devnet.js"):
             self.assertIsNone(bad.search(self.read(rel)), rel)
 
 
